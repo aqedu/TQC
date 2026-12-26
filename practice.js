@@ -83,7 +83,7 @@ function practiceData(mine) {
   const salary_payments = [];
   const messages = [{ id: 1, from_email: head, to_email: mine, body: "کل صبح 9 بجے تمام اساتذہ کی میٹنگ ہے۔", created_at: stamp(1), read_at: null },
     { id: 2, from_email: teacher, to_email: "", body: "مجھے پرسوں کی رخصت چاہیے۔", created_at: stamp(0), read_at: null }];
-  return { staff_salaries, salary_payments, messages, staff_attendance, staff_holidays: [], allowed_users: users, classes, subjects, assignments, students, student_contacts, attendance, test_marks, class_fees, student_fees, fee_invoices, fee_payments, donations, expenses, student_comments, exam_papers, activity_log };
+  return { student_details: [], staff_salaries, salary_payments, messages, staff_attendance, staff_holidays: [], allowed_users: users, classes, subjects, assignments, students, student_contacts, attendance, test_marks, class_fees, student_fees, fee_invoices, fee_payments, donations, expenses, student_comments, exam_papers, activity_log };
 }
 
 const PRACTICE_ROLES = ["head", "teacher", "admission_officer", "accountant"];
@@ -106,7 +106,7 @@ function practiceScope(name, list) {
   if (["subjects", "students", "attendance", "test_marks"].includes(name)) return list.filter(r => classes.has(String(r.class_id)));
   if (name === "student_comments") { const own = students(); return list.filter(r => own.has(String(r.student_id))); }
   if (name === "exam_papers") return list.filter(r => r.created_by === mine);
-  if (name === "student_contacts") return [];
+  if (name === "student_contacts" || name === "student_details") return [];
   return list;
 }
 

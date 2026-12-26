@@ -41,58 +41,98 @@ async function paper(W, H) {
   return { c, W, H, rtl, arabic, text, box, picture, finish };
 }
 
-async function admissionPage(r, x, setup) {
-  const p = await paper(1240, 1754), { c, W, H, text, box, picture } = p, M = 80, inner = W - 2 * M;
-  const { navy, brand } = CONFIG.colors;
-  c.strokeStyle = navy; c.lineWidth = 4; c.strokeRect(30, 30, W - 60, H - 60);
-  c.strokeStyle = GOLD; c.lineWidth = 1.5; c.strokeRect(42, 42, W - 84, H - 84);
-  picture(W / 2, 600 + 250, 620, 620, .045);
+// The extra answers of the admission form (update_4.8.sql).
+const DETAIL_KEYS = ["bform","no_bform","cnic","relation","occupation","whatsapp_no","emergency_no","school_class","prev_school","leave_reason","quran_level","paras","health"];
+const QURAN_LEVELS = ["none","qaida","nazra","hifz","done"];
+Object.assign(TEXT.ur, { previousStudy: "پچھلی تعلیم", healthTitle: "صحت", officeUse: "دفتر کے استعمال کے لیے", bform: "ب فارم نمبر", no_bform: "ب فارم ابھی نہیں بنا", notMade: "ابھی نہیں بنا", cnic: "والد یا سرپرست کا شناختی کارڈ", relation: "طالب علم سے رشتہ", occupation: "پیشہ", whatsapp_no: "واٹس ایپ نمبر", emergency_no: "ہنگامی نمبر (دوسرا)", school_class: "سکول کی تعلیم (کلاس)", prev_school: "پچھلا سکول / مدرسہ", leave_reason: "پچھلا ادارہ چھوڑنے کی وجہ", quran_level: "قرآن کی تعلیم", paras: "کتنے پارے", health: "کوئی بیماری یا الرجی", ageLabel: "عمر", q_none: "ابھی شروع نہیں کیا", q_qaida: "قاعدہ", q_nazra: "ناظرہ", q_hifz: "حفظ", q_done: "مکمل", fillStars: "ستارے (*) والے تمام خانے بھریں۔", admissionExtra: "داخلہ فارم کی معلومات" });
+Object.assign(TEXT.en, { previousStudy: "Previous education", healthTitle: "Health", officeUse: "For office use", bform: "B-form number", no_bform: "B-form not made yet", notMade: "Not made yet", cnic: "Father's / guardian's ID card", relation: "Relation to the student", occupation: "Occupation", whatsapp_no: "WhatsApp number", emergency_no: "Emergency number (second)", school_class: "School education (class)", prev_school: "Previous school / madrasa", leave_reason: "Reason for leaving it", quran_level: "Quran study", paras: "Paras completed", health: "Any illness or allergy", ageLabel: "Age", q_none: "Not started", q_qaida: "Qaida", q_nazra: "Nazra", q_hifz: "Hifz", q_done: "Completed", fillStars: "Fill every field marked with a star (*).", admissionExtra: "Admission form details" });
 
-  picture(W / 2, 130, 260, 120);
-  text(instituteName(), M, inner, 232, 46, { bold: true, color: navy, align: "center" });
-  text(SCHOOL[lang].address, M, inner, 292, 17, { color: "#5d6b7e", align: "center" });
-  box(M, 322, inner, 66, { fill: navy });
-  text(t("admissionForm"), M, inner, 355, 30, { bold: true, color: "#fff", align: "center" });
+// {} when there is nothing yet; null when the person may not read them or the database is not updated.
+async function studentDetails(id) {
+  if (!(role === "head" || isOfficer())) return null;
+  try {
+    const list = await rows("student_details", "student_id", true, id === undefined ? { eq: { student_id: -1 } } : { eq: { student_id: id } });
+    return { ...(list[0] || {}).form };
+  } catch (e) { return null; }
+}
+const ageOf = born => {
+  if (!born) return "";
+  const [y, m, d] = born.split("-").map(Number), [ny, nm, nd] = today().split("-").map(Number);
+  return String(ny - y - (nm < m || nm === m && nd < d ? 1 : 0));
+};
+// The logo in black and white, so the whole form prints and photocopies cleanly.
+function greyLogo(logo) {
+  const k = document.createElement("canvas");
+  k.width = logo.width; k.height = logo.height;
+  const c = k.getContext("2d");
+  c.drawImage(logo, 0, 0);
+  const image = c.getImageData(0, 0, k.width, k.height), d = image.data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round((0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) * 0.75);
+  c.putImageData(image, 0, 0);
+  return k;
+}
 
-  // Registration details beside the space for a photograph.
-  const cell = (x0, y, w, label, value, lw = 230) => {
-    box(x0, y, lw, 56, { fill: "#f1f3f6", line: "#b9c0ca" });
-    box(x0 + lw, y, w - lw, 56, { line: "#b9c0ca" });
-    text(label, x0 + 14, lw - 28, y + 28, 19, { color: "#5d6b7e" });
-    text(value || "", x0 + lw + 16, w - lw - 32, y + 28, 22, { bold: true });
-  };
-  const top = 420;
-  [[t("student_no"), ltr(r.student_no)], [t("admission_date"), r.admission_date ? day(r.admission_date) : ""], [t("class_id"), x.classes[r.class_id]], [t("status"), t(stateOf(r))]]
-    .forEach(([label, value], i) => cell(M, top + i * 56, inner - 250, label, value));
-  box(M + inner - 220, top, 220, 260, { line: "#8a93a0", width: 2, dash: [10, 8] });
-  text(t("photo"), M + inner - 220, 220, top + 130, 22, { color: "#8a93a0", align: "center" });
-
-  let y = 710;
-  const section = title => {
-    box(M, y, 10, 44, { fill: brand });
-    text(title, M + 24, inner - 24, y + 22, 25, { bold: true, color: navy });
-    y += 56;
-  };
-  const rows_ = list => { for (const [label, value] of list) { cell(M, y, inner, label, value, 300); y += 56; } y += 22; };
-  section(t("personal"));
-  rows_([[t("name"), r.name], [t("gender"), genderName(r)], [t("father_name"), r.father_name], [t("date_of_birth"), r.date_of_birth ? day(r.date_of_birth) : ""], [t("address"), r.address]]);
-  section(t("guardian"));
-  rows_([[t("guardian_name"), r.guardian_name], ...(seesPhones() ? [[t("guardian_phone"), r.guardian_phone && ltr(r.guardian_phone)]] : [])]);
-  if (setup) {
-    section(t("feeDetails"));
-    rows_([[t("admissionFee"), feeText(setup, r, "admission")], [t("monthlyFee"), feeText(setup, r, "tuition")]]);
+async function admissionPage(r, x, setup, more = {}) {
+  const p = await paper(1240, 1754), { c, W, H, rtl, text, box } = p, M = 100, inner = W - 2 * M, black = "#000";
+  c.strokeStyle = black; c.lineWidth = 2; c.strokeRect(34, 34, W - 68, H - 68); c.strokeRect(44, 44, W - 88, H - 88);
+  const logo = await loadImage("logo.png?v=2.4.0");
+  if (logo) {
+    const grey = greyLogo(logo), k = Math.min(190 / grey.width, 135 / grey.height), w = grey.width * k, hh = grey.height * k;
+    c.drawImage(grey, rtl ? W - M - w : M, 80, w, hh);
   }
+  box(M + inner - 150, 76, 150, 180, { line: black, dash: [10, 8] });
+  text(t("photo"), M + inner - 150, 150, 166, 20, { align: "center" });
+  text(instituteName(), M + 200, inner - 370, 108, 40, { bold: true, color: black, align: "center" });
+  text(SCHOOL[lang].address, M + 200, inner - 370, 166, 16, { color: black, align: "center" });
+  box((W - 260) / 2, 200, 260, 56, { line: black, width: 2 });
+  text(t("admissionForm"), (W - 260) / 2, 260, 228, 27, { bold: true, color: black, align: "center" });
 
-  // The declaration and signatures sit at the foot of the page.
-  box(M, 1440, inner, 100, { fill: "#f7f8fa", line: "#b9c0ca" });
-  text(t("declaration1"), M + 20, inner - 40, 1472, 19, { align: "center" });
-  text(t("declaration2"), M + 20, inner - 40, 1512, 19, { align: "center" });
-  [["guardianSign", M], ["headSign", M + inner - 300]].forEach(([key, x0]) => {
-    box(x0, 1640, 300, 2, { fill: "#2b2c2e" });
-    text(t(key), x0, 300, 1668, 18, { color: "#5d6b7e", align: "center" });
+  let y = 278;
+  const line = (x0, x1, yy, dash) => { c.save(); c.strokeStyle = black; c.lineWidth = 1.5; if (dash) c.setLineDash(dash); c.beginPath(); c.moveTo(rtl ? W - x0 : x0, yy); c.lineTo(rtl ? W - x1 : x1, yy); c.stroke(); c.restore(); };
+  const section = title => { text(title, M, inner, y + 24, 23, { bold: true, color: black }); line(M, M + inner, y + 48); y += 54; };
+  const cell = (x0, w, label, value) => {
+    c.font = "400 " + (rtl ? 20 * 1.2 : 20) + "px " + PDF_FONTS[lang];
+    const lw = Math.min(c.measureText(label).width + 16, w * .6);
+    text(label, x0, lw - 10, y + 24, 20, { color: black });
+    line(x0 + lw, x0 + w, y + 41, [2, 4]);
+    if (value) text(value, x0 + lw + 8, w - lw - 16, y + 22, 23, { bold: true, color: black });
+  };
+  // One entry fills the row; two share it.
+  const row = (...cells) => {
+    const gap = 36, w = (inner - gap * (cells.length - 1)) / cells.length;
+    cells.forEach(([label, value], i) => cell(M + i * (w + gap), w, label, value));
+    y += 53;
+  };
+  const num = v => v ? ltr(v) : "";
+  section(t("personal"));
+  row([t("name"), r.name], [t("father_name"), r.father_name]);
+  row([t("date_of_birth"), r.date_of_birth ? day(r.date_of_birth) : ""], [t("ageLabel"), num(ageOf(r.date_of_birth))]);
+  row([t("gender"), genderName(r)], [t("bform"), more.no_bform ? t("notMade") : num(more.bform)]);
+  row([t("address"), r.address]);
+  section(t("previousStudy"));
+  row([t("school_class"), more.school_class], [t("prev_school"), more.prev_school]);
+  row([t("quran_level"), more.quran_level ? t("q_" + more.quran_level) : ""], [t("paras"), more.paras]);
+  row([t("leave_reason"), more.leave_reason]);
+  section(t("guardian"));
+  row([t("guardian_name"), r.guardian_name], [t("relation"), more.relation]);
+  row([t("cnic"), num(more.cnic)], [t("occupation"), more.occupation]);
+  row([t("guardian_phone"), seesPhones() ? num(r.guardian_phone) : ""], [t("whatsapp_no"), num(more.whatsapp_no)]);
+  row([t("emergency_no"), num(more.emergency_no)]);
+  section(t("healthTitle"));
+  row([t("health"), more.health]);
+  section(t("officeUse"));
+  row([t("student_no"), num(r.student_no)], [t("admission_date"), r.admission_date ? day(r.admission_date) : ""]);
+  row([t("class_id"), x.classes[r.class_id]], [t("status"), t(stateOf(r))]);
+  if (setup) row([t("admissionFee"), feeText(setup, r, "admission")], [t("monthlyFee"), feeText(setup, r, "tuition")]);
+
+  text(t("declaration1"), M, inner, 1508, 18, { color: black, align: "center" });
+  text(t("declaration2"), M, inner, 1546, 18, { color: black, align: "center" });
+  [["guardianSign", M], ["headSign", M + inner - 290]].forEach(([key, x0]) => {
+    line(x0, x0 + 290, 1650);
+    text(t(key), x0, 290, 1678, 18, { color: black, align: "center" });
   });
-  box(M + (inner - 220) / 2, 1570, 220, 110, { line: "#8a93a0", dash: [9, 7] });
-  text(t("stampHere"), M + (inner - 220) / 2, 220, 1625, 20, { color: "#8a93a0", align: "center" });
+  box((W - 200) / 2, 1586, 200, 108, { line: black, dash: [9, 7] });
+  text(t("stampHere"), (W - 200) / 2, 200, 1640, 19, { align: "center" });
   return p.finish();
 }
 
@@ -154,7 +194,8 @@ const admissionButton = (r, x, setup) => btn(t("admissionForm"), "primary", asyn
   const b = e.currentTarget; b.disabled = true;
   try {
     toast(t("preparing"));
-    saveBlob(toPdf({ pages: [await admissionPage(r, x, setup)], landscape: false }), "admission " + r.student_no);
+    const more = await studentDetails(r.id) || {};
+    saveBlob(toPdf({ pages: [await admissionPage(r, x, setup, more)], landscape: false }), "admission " + r.student_no);
   } catch (err) { toast(t("pdfError")); } finally { b.disabled = false; }
 }, "download");
 

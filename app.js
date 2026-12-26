@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.40.0";
+const APP_VERSION = "2.41.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -566,6 +566,12 @@ function formView(box, sections, row, onSave, onCancel) {
         return chip;
       })));
     }
+    if (type === "tick") {
+      const input = h("input", { type: "checkbox", className: "switch", checked: !!row[name] });
+      input.name = name;
+      inputs[name] = () => input.checked;
+      return h("label", { className: "field check" }, h("span", { textContent: label }), input);
+    }
     let input;
     if (type === "select") input = h("select", {}, h("option", { value: "", textContent: "—" }), options.map(([value, textContent]) => h("option", { value, textContent })));
     else input = h("input", { type: type === "auto" ? "text" : type, dir: "auto" });
@@ -601,7 +607,7 @@ function formView(box, sections, row, onSave, onCancel) {
     const failed = await onSave(values);
     if (failed) {
       save.disabled = false;
-      error.textContent = t({ balance: "overPaid", amount: "badAmount", none: "noneToIssue", reason: "needReason", accountNeeded: "accountNeeded", paidToNeeded: "paidToNeeded", badMarks: "badMarks", failGrade: "failGrade" }[failed.message] || (/active head/.test(failed.message) ? "lastHead" : "saveError"));
+      error.textContent = t({ missing: "fillStars", balance: "overPaid", amount: "badAmount", none: "noneToIssue", reason: "needReason", accountNeeded: "accountNeeded", paidToNeeded: "paidToNeeded", badMarks: "badMarks", failGrade: "failGrade" }[failed.message] || (/active head/.test(failed.message) ? "lastHead" : "saveError"));
     } else { toast(t("saved")); onCancel(); }
   };
   box.append(form);
@@ -641,12 +647,25 @@ async function studentForm(box) {
     admission_custom: own.admission_custom ? Number(own.admission_custom) : "", tuition_custom: own.tuition_custom ? Number(own.tuition_custom) : "" };
   let saved = row;
   const fresh = row.id === undefined;
+  // The extra answers. Null until update_4.8.sql has run: the form then works as before.
+  const details = await studentDetails(row.id);
+  if (!details) toast(t("dbUpdate"));
+  Object.assign(start, details);
+  if (fresh) start.admission_date = start.admission_date || today();
+  // Stars are enforced for a new admission; older records can be corrected a little at a time.
+  const must = fresh && !!details, extra = list => details ? list : [];
   formView(box, [
-    ["personal", [["name","text",true],["gender","select",true,[["m",t("boy")],["f",t("girl")]]],["father_name","text"],["date_of_birth","date"]]],
-    ["enrolment", [["class_id","select",true, x.classRows.filter(c => c.active || c.id === row.class_id).map(c => [c.id, c.name])],["admission_date","date"],["student_no","auto"]]],
-    ["guardian", [["guardian_name","text"],["guardian_phone","tel"],["address","text"]]],
+    ["personal", [["name","text",true],["father_name","text",must],["gender","select",true,[["m",t("boy")],["f",t("girl")]]],["date_of_birth","date",must],...extra([["bform","text",must],["no_bform","tick"]]),["address","text",must]]],
+    ...(details ? [["previousStudy", [["school_class","text"],["prev_school","text"],["quran_level","select",false,QURAN_LEVELS.map(k => [k, t("q_" + k)])],["paras","text"],["leave_reason","text"]]]] : []),
+    ["guardian", [["guardian_name","text",must],...extra([["cnic","text",must],["relation","text"],["occupation","text"]]),["guardian_phone","tel",must],...extra([["whatsapp_no","tel"],["emergency_no","tel"]])]],
+    ...(details ? [["healthTitle", [["health","text"]]]] : []),
+    ["enrolment", [["class_id","select",true, x.classRows.filter(c => c.active || c.id === row.class_id).map(c => [c.id, c.name])],["admission_date","date",must],["student_no","auto"]]],
     ...(setup ? [["feeDetails", [["admission","select",true,choices],["admission_custom","number"],["tuition","select",true,choices],["tuition_custom","number"]]]] : [])
   ], start, async ({ admission, admission_custom, tuition, tuition_custom, guardian_phone, ...values }) => {
+    const form = {};
+    for (const key of DETAIL_KEYS) if (key in values) { form[key] = values[key]; delete values[key]; }
+    if (form.no_bform) form.bform = "";
+    if (must && ([values.name, values.father_name, values.address, values.guardian_name, form.cnic, guardian_phone].some(v => !v) || !form.no_bform && !form.bform)) return { message: "missing" };
     const send = () => { const q = client.from("students"); return (saved.id === undefined ? q.insert(values) : q.update(values).eq("id", saved.id)).select(); };
     let { data, error } = await send();
     // Before update_4.1.sql has run the student is still admitted, only without boy / girl.
@@ -656,6 +675,10 @@ async function studentForm(box) {
     if (role === "head" || isOfficer()) {
       const unsaved = (await client.from("student_contacts").upsert([{ student_id: saved.id, guardian_phone }], { onConflict: "student_id" })).error;
       if (unsaved) return unsaved;
+      if (details) {
+        const lost = (await client.from("student_details").upsert([{ student_id: saved.id, form }], { onConflict: "student_id" })).error;
+        if (lost) return lost;
+      }
     }
     if (!setup) return;
     const fees = { student_id: saved.id, admission, admission_custom, tuition, tuition_custom };
@@ -667,6 +690,13 @@ async function studentForm(box) {
     const made = await rows("fee_invoices", "id", true, { eq: { student_id: saved.id, title: "admission" } });
     if (!made.length) return (await client.from("fee_invoices").insert({ student_id: saved.id, month: thisMonth() + "-01", title: "admission", amount })).error;
   }, () => go("students", saved.id != null ? { id: saved.id } : {}));
+  if (details) {
+    // A child without a B-form yet is ticked, and the number is then not asked for.
+    const f = box.querySelector("form").elements;
+    const sync = () => { f.bform.disabled = f.no_bform.checked; f.bform.required = must && !f.no_bform.checked; };
+    f.no_bform.onchange = sync; sync();
+    for (const key of ["bform", "cnic", "guardian_phone", "whatsapp_no", "emergency_no"]) f[key].dir = "ltr";
+  }
   if (!setup) return;
   // Show what the chosen class and concessions come to, as they are picked.
   const form = box.querySelector("form"), preview = h("p", { className: "feePreview" });

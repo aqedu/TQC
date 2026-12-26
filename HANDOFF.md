@@ -53,6 +53,7 @@
 - `comms.js`: messages (head and staff) and salaries (head, accountant), update_4.6.sql. A salary payment writes its own expense.
 - `lock.js`: fingerprint / face lock on the phone (WebAuthn, per device; a convenience lock, not a permission check).
 - `offline.js`, `sw.js`: attendance without internet (update_4.7.sql): a list kept on the phone, a queue, and two database functions.
+- Admission form: extra answers in `student_details` (update_4.8.sql, Head Admin and Admission Officer only); stars are required for new admissions. The PDF is black and white.
 - `exam.js`: teachers' test papers, saved in `exam_papers` for 7 days.
 - Teachers download a class result of their own subjects; final result per student has total, %, grade, position, pass/fail.
 - Database: run `update_4.0.sql` once in each school's Supabase.

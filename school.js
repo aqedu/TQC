@@ -271,7 +271,14 @@ async function studentExtras(box, r, x, toolbar) {
     h("span", { className: "end" }, h("b", { textContent: money(i.amount) }), feeBadge(i)))) : emptyState("fees", t("noInvoices"))));
   if (canEdit() && !failed && ["left","expelled","transferred","graduated"].includes(stateOf(r)))
     toolbar.append(pdfButton("certificate", "leaving " + r.student_no, () => certificateDoc(r, x, invoices), "primary"));
-  toolbar.append(admissionButton(r, x, setup));
+  // The form holds ID card numbers and health notes, so only those who admit can print it.
+  if (role === "head" || isOfficer()) {
+    toolbar.append(admissionButton(r, x, setup));
+    const more = await studentDetails(r.id) || {};
+    const answers = DETAIL_KEYS.filter(k => k !== "no_bform" && more[k]).map(k => [k, k === "quran_level" ? t("q_" + more[k]) : more[k]]);
+    if (more.no_bform) answers.unshift(["bform", t("notMade")]);
+    if (answers.length) box.append(card(t("admissionExtra"), answers.map(([k, v]) => h("div", { className: "line" }, h("span", { textContent: t(k) }), h("b", { textContent: v, dir: "auto" })))));
+  }
   if (canEdit()) toolbar.append(btn(t("courseCertificate"), "primary", () => go("students", { id: r.id, course: true }), "download"));
   if (canEdit()) toolbar.append(btn(t("shahadah"), "primary", () => go("students", { id: r.id, shahadah: true }), "download"));
   toolbar.append(pdfButton("recordPdf", "student " + r.student_no, () => ({
