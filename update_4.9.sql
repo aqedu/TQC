@@ -1,4 +1,4 @@
--- Version 4.9: the weekly summary email for the Head Admin. For both schools; run after update_4.8.sql. Safe to run again.
+-- Version 4.9: the weekly and monthly summary emails for the Head Admin. For both schools; run after update_4.8.sql. Safe to run again.
 -- The Head Admin makes a report key in the app. A small script in their own Gmail uses it to read totals only:
 -- no phone numbers, ID card numbers or student names.
 begin;
@@ -20,17 +20,19 @@ begin
   return k;
 end $$;
 
--- The last seven days, Pakistan time. The key stops working if the person who made it is no longer a Head Admin.
-create or replace function public.weekly_report(report_key text) returns jsonb language plpgsql security definer set search_path = public as $$
+-- The last seven days (or this month), Pakistan time. The key stops working if the person who made it is no longer a Head Admin.
+-- monthly = true: from the first of this month instead.
+drop function if exists public.weekly_report(text);
+create or replace function public.weekly_report(report_key text, monthly boolean default false) returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   d2 date := (now() at time zone 'Asia/Karachi')::date;
-  d1 date := d2 - 6;
+  d1 date := case when monthly then date_trunc('month', d2)::date else d2 - 6 end;
 begin
   if not exists (select 1 from report_keys k join allowed_users u on u.email = k.made_by and u.role = 'head' and u.active
     where k.key_hash = encode(sha256(convert_to(coalesce(report_key, ''), 'UTF8')), 'hex'))
   then raise exception 'wrong report key'; end if;
   return jsonb_build_object(
-    'from', d1, 'to', d2,
+    'from', d1, 'to', d2, 'monthly', monthly,
     'students', (select count(*) from students where status = 'active'),
     'joined', (select count(*) from students where admission_date between d1 and d2),
     'left', (select count(*) from students where status <> 'active' and status_date between d1 and d2),
@@ -59,6 +61,6 @@ end $$;
 
 revoke all on function public.make_report_key() from public, anon;
 grant execute on function public.make_report_key() to authenticated;
-revoke all on function public.weekly_report(text) from public;
-grant execute on function public.weekly_report(text) to anon, authenticated;
+revoke all on function public.weekly_report(text, boolean) from public;
+grant execute on function public.weekly_report(text, boolean) to anon, authenticated;
 commit;
