@@ -1,12 +1,13 @@
-// The weekly summary email (update_4.9.sql). The app writes a small Google Apps Script with the school's own details;
-// the Head Admin pastes it once into script.google.com on their own Gmail, and Google sends the email every week.
-Object.assign(TEXT.ur, { wkTitle: "رپورٹ ای میل", wkMonth: "ماہانہ رپورٹ", wkAbout: "ادارے کا خلاصہ خود آپ کی ای میل پر آئے گا: ہر ہفتے کی شام، اور ہر مہینے کی آخری تاریخ کو۔", wkMake: "ای میل کا کوڈ بنائیں", wkAsk: "نیا کوڈ بنانے سے پہلے والا کوڈ بند ہو جائے گا۔", wkReady: "کوڈ تیار ہے۔ اسے کاپی کر کے script.google.com پر پیسٹ کریں۔ یہ کوڈ کسی کو نہ بھیجیں۔", wkCopy: "کوڈ کاپی کریں", wkOpen: "script.google.com کھولیں",
+// The month-end summary email (update_4.9.sql). The app writes a small Google Apps Script with the school's own details;
+// the Head Admin pastes it once into script.google.com on their own Gmail, and Google sends the email on the last day of each month.
+Object.assign(TEXT.ur, { wkTitle: "رپورٹ ای میل", wkMonth: "ماہانہ رپورٹ", wkAbout: "ادارے کا خلاصہ خود آپ کی ای میل پر آئے گا: ہر مہینے کی آخری تاریخ کو۔", wkMake: "ای میل کا کوڈ بنائیں", wkAsk: "نیا کوڈ بنانے سے پہلے والا کوڈ بند ہو جائے گا۔", wkReady: "کوڈ تیار ہے۔ اسے کاپی کر کے script.google.com پر پیسٹ کریں۔ یہ کوڈ کسی کو نہ بھیجیں۔", wkCopy: "کوڈ کاپی کریں", wkOpen: "script.google.com کھولیں",
   wkSubject: "ہفتہ وار رپورٹ", wkStudents: "طلبہ", wkActive: "کل طلبہ", wkJoined: "نئے داخلے", wkLeft: "چھوڑنے والے", wkAttendance: "طلبہ کی حاضری", wkClass: "کلاس", wkPresent: "حاضر", wkAbsent: "غیر حاضر", wkLate: "دیر سے", wkStaff: "عملے کی حاضری", wkName: "نام", wkLeave: "رخصت", wkMoney: "حساب", wkFees: "وصول فیس", wkPending: "کل بقایا فیس", wkDonations: "عطیات", wkExpenses: "اخراجات", wkNone: "کوئی اندراج نہیں" });
-Object.assign(TEXT.en, { wkTitle: "Report emails", wkMonth: "Monthly report", wkAbout: "A summary of the institute arrives in your email by itself: every Saturday evening, and on the last day of each month.", wkMake: "Make the email code", wkAsk: "Making a new code stops the old one.", wkReady: "The code is ready. Copy it and paste it at script.google.com. Do not send this code to anyone.", wkCopy: "Copy the code", wkOpen: "Open script.google.com",
+Object.assign(TEXT.en, { wkTitle: "Report emails", wkMonth: "Monthly report", wkAbout: "A summary of the institute arrives in your email by itself on the last day of each month.", wkMake: "Make the email code", wkAsk: "Making a new code stops the old one.", wkReady: "The code is ready. Copy it and paste it at script.google.com. Do not send this code to anyone.", wkCopy: "Copy the code", wkOpen: "Open script.google.com",
   wkSubject: "Weekly report", wkStudents: "Students", wkActive: "All students", wkJoined: "New admissions", wkLeft: "Left", wkAttendance: "Student attendance", wkClass: "Class", wkPresent: "Present", wkAbsent: "Absent", wkLate: "Late", wkStaff: "Staff attendance", wkName: "Name", wkLeave: "Leave", wkMoney: "Accounts", wkFees: "Fees received", wkPending: "All unpaid fees", wkDonations: "Donations", wkExpenses: "Expenses", wkNone: "Nothing recorded" });
 
 // These functions run inside Google Apps Script, not in the app: their text is copied into the code.
-function sendReport() { send(false); }
+// Run this by hand for the report of this month so far.
+function sendReport() { send(true); }
 
 // Runs every evening and sends only on the last day of the month.
 function sendMonthly() {
@@ -38,12 +39,10 @@ function weeklyScript(report) {
   for (const key of Object.keys(TEXT[lang])) if (key.startsWith("wk")) words[key] = TEXT[lang][key];
   const settings = { url: CONFIG.url, key: CONFIG.key, report, to: user.email, name: SCHOOL[lang].name, rtl: lang === "ur", words };
   return "// " + SCHOOL.en.name + " — weekly report. Do not share this code.\n" +
-    "// Run \"setup\" once. It sends both reports now; then weekly on Saturday at 6 pm and monthly on the last day at 7 pm (Pakistan).\n" +
+    "// Run \"setup\" once. It sends a report now, then on the last day of every month at 7 pm (Pakistan).\n" +
     "function setup() {\n" +
     "  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));\n" +
-    "  ScriptApp.newTrigger(\"sendReport\").timeBased().onWeekDay(ScriptApp.WeekDay.SATURDAY).atHour(18).inTimezone(\"Asia/Karachi\").create();\n" +
     "  ScriptApp.newTrigger(\"sendMonthly\").timeBased().everyDays(1).atHour(19).inTimezone(\"Asia/Karachi\").create();\n" +
-    "  send(false);\n" +
     "  send(true);\n" +
     "}\n\n" +
     "const SETTINGS = " + JSON.stringify(settings, null, 2) + ";\n\n" + [sendReport, sendMonthly, send].join("\n\n") + "\n";
