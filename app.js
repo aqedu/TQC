@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.58.0";
+const APP_VERSION = "2.59.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -274,7 +274,7 @@ document.addEventListener("click", armBack, true);
 window.addEventListener("popstate", () => {
   backArmed = false;
   if (!role) return;
-  const dialog = document.querySelector("dialog[open]"), sheet = document.querySelector(".quickShade");
+  const dialog = [...document.querySelectorAll("dialog[open]")].pop(), sheet = document.querySelector(".quickShade");
   if (dialog) { if (!dialog.dataset.stay) dialog.close(); }
   else if (sheet) sheet.remove();
   else if ($("app").classList.contains("open")) menu(false);
@@ -379,8 +379,8 @@ const VIEWS = {
       h("p", { textContent: t(role) + "  •  " + new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) }),
       guest ? null : h("p", {}, h("bdi", { textContent: user.email }))));
     if (QUICK_ROLES[role] && !guest) box.append(quickButtons());
-    const money = await moneyInHand();
-    if (money) box.append(money);
+    const inHandCard = await moneyInHand();
+    if (inHandCard) box.append(inHandCard);
     const late = offlineNotice();
     if (late) box.append(late);
     const notice = await messageNotice();

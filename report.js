@@ -288,6 +288,8 @@ function saveBlob(blob, name) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   toast(t("downloaded"));
+  const file = new File([blob], a.download, { type: "application/pdf" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) offerShare(file, true);
 }
 
 async function downloadPdf(name, doc) {

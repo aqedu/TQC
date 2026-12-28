@@ -203,7 +203,11 @@ function backupCard() {
     h("p", {}, h("small", { textContent: t("mbAnytime") })),
     h("div", { className: "toolbar" }, btn(t("mbGet"), "outline", async e => {
       const b = e.currentTarget, month = today().slice(0, 7); b.disabled = true; toast(t("preparing"));
-      try { saveFile(toPdf(await drawPages({ ...monthDoc(await readAll(), month), sample: guest })), monthReportName(month) + ".pdf"); toast(t("downloaded")); }
+      try {
+        const pdf = new File([toPdf(await drawPages({ ...monthDoc(await readAll(), month), sample: guest }))], monthReportName(month) + ".pdf", { type: "application/pdf" });
+        saveFile(pdf, pdf.name); toast(t("downloaded"));
+        if (navigator.canShare && navigator.canShare({ files: [pdf] })) offerShare(pdf, true);
+      }
       catch (err) { toast(t("pdfError")); }
       finally { b.disabled = false; }
     }, "download"), btn(t("mbWa"), "outline", async e => {
@@ -287,14 +291,16 @@ function monthCharts(spent, sum, got, given, out) {
 Object.assign(TEXT.ur, { mbWhere: "خرچ کہاں ہوا؟", mbInOut: "آمدن اور خرچ", mbMost: "سب سے زیادہ", mbLeast: "سب سے کم" });
 Object.assign(TEXT.en, { mbWhere: "Where was money spent?", mbInOut: "Income and spending", mbMost: "most", mbLeast: "least" });
 
-// Making the report takes a while and a phone only shares right after a tap, so the ready file gets its own button.
-function offerShare(pdf) {
-  if (!(navigator.canShare && navigator.canShare({ files: [pdf] }))) return saveFile(pdf, pdf.name);
-  const d = h("dialog", {}, h("h3", { textContent: t("mbReport") }), h("p", { textContent: t("mbWaHow") }),
+// A phone only shares right after a tap, so a ready PDF gets its own WhatsApp button.
+// saved: it is already downloaded; if not, it is downloaded when sharing cannot be used.
+function offerShare(pdf, saved) {
+  if (!(navigator.canShare && navigator.canShare({ files: [pdf] }))) return saved || saveFile(pdf, pdf.name);
+  const d = h("dialog", {}, h("h3", { textContent: t("pdfReady") }), h("p", { textContent: t(saved ? "pdfSaved" : "pdfSend") }),
     h("div", { className: "actions" }, btn(t("mbWa"), "primary", async () => {
-      try { await navigator.share({ files: [pdf], title: pdf.name }); } catch (e) { if (e.name !== "AbortError") saveFile(pdf, pdf.name); }
+      try { await navigator.share({ files: [pdf], title: pdf.name }); }
+      catch (e) { if (e.name !== "AbortError") { if (!saved) saveFile(pdf, pdf.name); toast(t("mbShareFail")); } }
       d.close();
-    }, "chat"), btn(t("back"), "outline", () => d.close())));
+    }, "chat"), btn(t("mbClose2"), "outline", () => d.close())));
   d.onclose = () => d.remove();
   document.body.append(d);
   d.showModal();
@@ -405,5 +411,5 @@ async function monthCheck(preview = false) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) monthCheck(); });
 Object.assign(TEXT.ur, { mbTry: "مہینے والا پیغام دیکھیں (نمونہ)", mbClose: "نمونہ بند کریں" });
 Object.assign(TEXT.en, { mbTry: "Try the month-end message (sample)", mbClose: "Close sample" });
-Object.assign(TEXT.ur, { mbWa: "واٹس ایپ پر بھیجیں", mbWaHow: "رپورٹ تیار ہے۔ بٹن دبائیں، واٹس ایپ چنیں، پھر جس کو بھیجنی ہو۔", mbShareFail: "شیئر نہیں کھل سکا۔ دوبارہ کوشش کریں۔" });
-Object.assign(TEXT.en, { mbWa: "Send on WhatsApp", mbWaHow: "The report is ready. Tap the button, choose WhatsApp, then who to send it to.", mbShareFail: "Sharing could not be opened. Please try again." });
+Object.assign(TEXT.ur, { mbWa: "واٹس ایپ پر بھیجیں", pdfReady: "PDF تیار ہے", pdfSaved: "فائل موبائل میں محفوظ ہو گئی ہے۔ واٹس ایپ پر بھیجنی ہو تو بٹن دبائیں، پھر واٹس ایپ چنیں۔", pdfSend: "بٹن دبائیں، پھر واٹس ایپ چنیں۔", mbClose2: "بند کریں", mbShareFail: "شیئر نہیں کھل سکا۔ دوبارہ کوشش کریں۔" });
+Object.assign(TEXT.en, { mbWa: "Send on WhatsApp", pdfReady: "The PDF is ready", pdfSaved: "Saved on this phone. To send it on WhatsApp, tap the button and choose WhatsApp.", pdfSend: "Tap the button, then choose WhatsApp.", mbClose2: "Close", mbShareFail: "Sharing could not be opened. Please try again." });
