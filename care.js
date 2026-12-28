@@ -206,7 +206,8 @@ function backupCard() {
       try { saveFile(toPdf(await drawPages({ ...monthDoc(await readAll(), month), sample: guest })), monthReportName(month) + ".pdf"); toast(t("downloaded")); }
       catch (err) { toast(t("pdfError")); }
       finally { b.disabled = false; }
-    }, "download")));
+    }, "download")),
+    ...(practice.on ? [h("div", { className: "toolbar" }, btn(t("mbTry"), "primary", () => monthCheck(true)))] : []));
 }
 // The dashboard reminds the Head Admin when a week has passed.
 const backupReminder = () => role === "head" && !guest && Date.now() - lastBackup() > 7 * 864e5
@@ -321,13 +322,16 @@ function monthState(month) {
 }
 const keepMonth = s => { try { localStorage.setItem(monthKey, JSON.stringify(s)); } catch (e) {} };
 
-let monthBusy = false;
-async function monthCheck() {
-  if (monthBusy || role !== "head" || guest || practice.on || ownerAccount || !navigator.onLine) return;
-  const month = dueMonth(today()), state = monthState(month);
-  if (month < MONTH_FIRST || (state.saved && state.sent) || Date.now() - state.laterAt < 3 * 36e5) return;
+let monthBusy = false, monthTry = null;
+// preview: the developer's practice mode shows the popup on any day, with dummy records, and remembers nothing on the phone.
+async function monthCheck(preview = false) {
+  if (monthBusy || role !== "head" || guest || (!preview && (practice.on || ownerAccount || !navigator.onLine))) return;
+  const month = preview ? today().slice(0, 7) : dueMonth(today());
+  if (preview && (!monthTry || (monthTry.saved && monthTry.sent))) monthTry = { month, later: 0, laterAt: 0, saved: false, sent: false };
+  const state = preview ? monthTry : monthState(month), keep = () => { if (!preview) keepMonth(state); };
+  if (!preview && (month < MONTH_FIRST || (state.saved && state.sent) || Date.now() - state.laterAt < 3 * 36e5)) return;
   // Wait behind the fingerprint lock or any other box.
-  if ($("lockScreen") || document.querySelector("dialog[open]")) { setTimeout(monthCheck, 3000); return; }
+  if ($("lockScreen") || document.querySelector("dialog[open]")) { setTimeout(() => monthCheck(preview), 3000); return; }
   monthBusy = true;
   let text, file, pdf;
   try {
@@ -335,9 +339,9 @@ async function monthCheck() {
     text = JSON.stringify({ app: CONFIG.code, version: APP_VERSION, made: new Date().toISOString(), tables: data });
     // Phones only let a few file types be shared, so the emailed copy is the same backup as a .txt file.
     file = new File([text], monthReportName(month) + "-data.txt", { type: "text/plain" });
-    pdf = new File([toPdf(await drawPages(monthDoc(data, month)))], monthReportName(month) + ".pdf", { type: "application/pdf" });
+    pdf = new File([toPdf(await drawPages({ ...monthDoc(data, month), sample: preview }))], monthReportName(month) + ".pdf", { type: "application/pdf" });
   } catch (e) { monthBusy = false; return; }   // no complete backup now; ask again next time
-  if ($("lockScreen") || document.querySelector("dialog[open]")) { monthBusy = false; setTimeout(monthCheck, 3000); return; }
+  if ($("lockScreen") || document.querySelector("dialog[open]")) { monthBusy = false; setTimeout(() => monthCheck(preview), 3000); return; }
 
   const canMail = !!(navigator.canShare && navigator.canShare({ files: [pdf, file] }));
   if (!canMail) state.sent = true;             // this browser cannot attach a file: the download is enough
@@ -346,7 +350,7 @@ async function monthCheck() {
   const d = h("dialog", {});
   const finish = () => { finished = true; monthBusy = false; d.close(); d.remove(); };
   const paint = () => {
-    keepMonth(state);
+    keep();
     if (state.saved && state.sent) { toast(t("mbDone")); return finish(); }
     d.dataset.stay = must() ? "1" : "";
     d.replaceChildren(h("h3", { textContent: t("mbTitle") }), h("p", { textContent: t("mbText") }),
@@ -355,7 +359,7 @@ async function monthCheck() {
       h("div", { className: "actions" },
         btn((state.saved ? "✓ " : "") + t("mbDown"), state.saved ? "outline" : "primary", () => {
           saveFile(pdf, pdf.name);
-          try { localStorage.setItem(backupKey, Date.now()); } catch (e) {}
+          if (!preview) try { localStorage.setItem(backupKey, Date.now()); } catch (e) {}
           state.saved = true; paint();
         }, "download"),
         ...(canMail ? [btn((state.sent ? "✓ " : "") + t("mbMail"), state.sent ? "outline" : "primary", async () => {
@@ -363,7 +367,8 @@ async function monthCheck() {
           catch (e) { if (e.name !== "AbortError") { failed = true; toast(t("mbFail")); } }
           paint();
         })] : []),
-        ...(must() ? [] : [btn(t("mbLater"), "outline", () => { state.later++; state.laterAt = Date.now(); keepMonth(state); finish(); })])));
+        ...(must() ? [] : [btn(t("mbLater"), "outline", () => { state.later++; state.laterAt = Date.now(); keep(); finish(); })]),
+        ...(preview ? [btn(t("mbClose"), "outline", () => finish())] : [])));
   };
   d.addEventListener("cancel", e => { e.preventDefault(); });
   d.addEventListener("close", () => { if (!finished) d.showModal(); });
@@ -372,3 +377,5 @@ async function monthCheck() {
   paint();
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) monthCheck(); });
+Object.assign(TEXT.ur, { mbTry: "مہینے والا پیغام دیکھیں (نمونہ)", mbClose: "نمونہ بند کریں" });
+Object.assign(TEXT.en, { mbTry: "Try the month-end message (sample)", mbClose: "Close sample" });

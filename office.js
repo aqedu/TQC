@@ -115,20 +115,32 @@ function voucherDoc(e) {
 
 // What the institute holds now, by the app's own records: every fee and donation received, less every expense
 // (salaries are expenses too). For the dashboard of those who see money.
+const HIDE_MONEY = "tqcHideMoney";
+function moneyHidden() { try { return localStorage.getItem(HIDE_MONEY) === "1"; } catch (e) { return false; } }
 async function moneyInHand() {
-  if (guest || (role !== "head" && role !== "accountant")) return null;
+  if (guest || role !== "head") return null;
   try {
     const [paid, gifts, spent] = await Promise.all([rows("fee_payments", "id"), rows("donations", "id"), rows("expenses", "id")]);
     const got = total(paid) + total(gifts.filter(g => !g.cancelled)), out = total(spent.filter(e => !e.cancelled));
-    const left = Math.round((got - out) * 100) / 100;
-    const box = h("button", { type: "button", className: "inHand" + (left < 0 ? " low" : ""), onclick: () => go("expenses") },
-      h("span", { textContent: t("inHand") }), h("b", { textContent: money(left) }),
-      h("small", { textContent: t("received") + ": " + money(got) + "  •  " + t("totalSpent") + ": " + money(out) }));
+    const left = Math.round((got - out) * 100) / 100, box = h("div", {});
+    const paint = () => {
+      const hidden = moneyHidden();
+      box.className = "inHand" + (left < 0 && !hidden ? " low" : "");
+      box.replaceChildren(
+        h("button", { type: "button", className: "inHandMain", onclick: () => go("expenses") },
+          h("span", { textContent: t("inHand") }), h("b", { textContent: hidden ? "PKR ••••••" : money(left), dir: "ltr" }),
+          ...(hidden ? [] : [h("small", { textContent: t("received") + ": " + money(got) + "  •  " + t("totalSpent") + ": " + money(out) })])),
+        h("button", { type: "button", className: "inHandEye", textContent: (hidden ? "👁 " : "🙈 ") + t(hidden ? "showMoney" : "hideMoney"), onclick: () => {
+          try { localStorage.setItem(HIDE_MONEY, hidden ? "0" : "1"); } catch (e) {}
+          paint();
+        } }));
+    };
+    paint();
     return box;
   } catch (e) { return null; }   // a part sum would mislead: show nothing
 }
-Object.assign(TEXT.ur, { inHand: "ادارے کے پاس موجود رقم" });
-Object.assign(TEXT.en, { inHand: "Money the institute holds now" });
+Object.assign(TEXT.ur, { inHand: "ادارے کے پاس موجود رقم", hideMoney: "رقم چھپائیں", showMoney: "رقم دکھائیں" });
+Object.assign(TEXT.en, { inHand: "Money the institute holds now", hideMoney: "Hide amount", showMoney: "Show amount" });
 
 async function expensesView(box) {
   const [all, payments, gifts] = await Promise.all([rows("expenses", "id", false), rows("fee_payments", "id"), rows("donations", "id"), loadStaff()]);

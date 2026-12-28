@@ -329,8 +329,9 @@ textarea.scriptCode{display:block;height:130px;white-space:pre;font:12px/1.5 mon
 #backBtn[hidden] { display: none; }
 #backBtn svg { width: 22px; height: 22px; }
 [dir="rtl"] #backBtn svg { transform: scaleX(-1); }
-.inHand{display:block;width:100%;text-align:center;margin:0 0 14px;padding:14px 12px;border-radius:18px;border:1px solid #cfe3d6;background:#eef8f1;color:#1f6b43;cursor:pointer}
+.inHand{text-align:center;margin:0 0 14px;padding:10px 12px;border-radius:18px;border:1px solid #cfe3d6;background:#eef8f1;color:#1f6b43}
+html button.inHandMain,html[lang] button.inHandMain,html.cream button.inHandMain{display:block;width:100%;border:0;background:none;box-shadow:none;color:inherit;padding:4px 0;border-radius:12px;cursor:pointer}
 html[lang] .inHand span,html[lang] .inHand b,html[lang] .inHand small{display:block}
 .inHand b{font-size:30px;line-height:1.5;font-family:Inter,sans-serif}.inHand small{color:#5d6b7e;font-size:13px}
+html button.inHandEye,html[lang] button.inHandEye,html.cream button.inHandEye{border:1px solid #cfe3d6;background:#fff;color:#1f6b43;box-shadow:none;border-radius:999px;padding:2px 16px;min-height:36px;font-size:14px;cursor:pointer}
 .inHand.low{background:#fbefec;border-color:#eccbc3;color:#a23b2a}
-html button.inHand,html[lang] button.inHand,html.cream button.inHand{border-radius:18px}
