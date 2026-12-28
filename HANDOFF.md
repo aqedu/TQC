@@ -55,7 +55,7 @@
 - `offline.js`, `sw.js`: attendance without internet (update_4.7.sql): a list kept on the phone, a queue, and two database functions.
 - Admission form: extra answers in `student_details` (update_4.8.sql, Head Admin and Admission Officer only); stars are required for new admissions. The PDF is black and white.
 - Test papers (`exam.js`): own black-and-white design; "questions only" or "with answer lines"; "attempt any N" per part (kept inside each saved question, no database change).
-- `weekly.js`: month-end summary email (the SQL function is still called weekly_report and can also give the last seven days). Head Admin copies a Google Apps Script from Settings (update_4.9.sql: report key + `weekly_report`).
+- 2.56.0: the report email (weekly.js) was removed. Instead `care.js` asks the Head Admin at month end to download the month report PDF (`monthDoc`) and share it with a data file; "Later" works twice. The update_4.9.sql functions stay in the database, unused.
 - `exam.js`: teachers' test papers, saved in `exam_papers` for 7 days.
 - Teachers download a class result of their own subjects; final result per student has total, %, grade, position, pass/fail.
 - Database: run `update_4.0.sql` once in each school's Supabase.

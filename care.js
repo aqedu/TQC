@@ -199,8 +199,176 @@ function backupCard() {
   }, "download");
   return card(t("backup"), h("p", { textContent: t("backupText") }),
     h("p", {}, h("small", { textContent: t("lastBackup") + ": " + (lastBackup() ? day(new Date(lastBackup())) : t("never")) })),
-    h("div", { className: "toolbar" }, button("excel", "backupExcel", "primary"), button("full", "backupFull", "outline")));
+    h("div", { className: "toolbar" }, button("excel", "backupExcel", "primary"), button("full", "backupFull", "outline")),
+    h("p", {}, h("small", { textContent: t("mbAnytime") })),
+    h("div", { className: "toolbar" }, btn(t("mbGet"), "outline", async e => {
+      const b = e.currentTarget, month = today().slice(0, 7); b.disabled = true; toast(t("preparing"));
+      try { saveFile(toPdf(await drawPages({ ...monthDoc(await readAll(), month), sample: guest })), monthReportName(month) + ".pdf"); toast(t("downloaded")); }
+      catch (err) { toast(t("pdfError")); }
+      finally { b.disabled = false; }
+    }, "download")));
 }
 // The dashboard reminds the Head Admin when a week has passed.
 const backupReminder = () => role === "head" && !guest && Date.now() - lastBackup() > 7 * 864e5
   ? card(t("backup"), h("p", { textContent: t("backupDue") }), btn(t("backupNow"), "primary", () => go("settings"), "download")) : null;
+
+// Month-end backup: on the last day of each month the Head Admin is asked to download the full backup and email it to
+// themselves. "Later" works twice; after that both are needed. Kept per device; a failure never locks them out.
+Object.assign(TEXT.ur, { mbTitle: "مہینے کا بیک اپ", mbText: "اپنے ادارے کا سارا ریکارڈ محفوظ کر لیں: بیک اپ ڈاؤن لوڈ بھی کریں اور اپنی ای میل پر بھی بھیجیں۔", mbMust: "اب دونوں کام لازمی ہیں۔", mbDown: "بیک اپ ڈاؤن لوڈ کریں", mbMail: "اپنی ای میل پر بھیجیں", mbLater: "بعد میں", mbWait: "بیک اپ تیار ہو رہا ہے…", mbHow: "اگلے خانے میں Gmail چنیں، اپنی ای میل لکھیں اور Send دبائیں۔", mbDone: "الحمدللہ، بیک اپ مکمل ہو گیا۔", mbFail: "ای میل نہیں کھل سکی۔ دوبارہ کوشش کریں۔" });
+Object.assign(TEXT.en, { mbTitle: "Monthly backup", mbText: "Save your institute's records: download the backup and also send it to your own email.", mbMust: "Both are needed now.", mbDown: "Download backup", mbMail: "Send to my email", mbLater: "Later", mbWait: "Preparing the backup…", mbHow: "In the next box choose Gmail, type your own email and press Send.", mbDone: "Backup complete.", mbFail: "Email could not be opened. Please try again." });
+
+// The report's file name starts with the school and its month, so each month is easy to find in Downloads.
+const monthReportName = month => (CONFIG.code + " " + monthName(month) + " " + t("mbFile")).replace(/[\\/:*?"<>|#&'،,]+/g, " ").trim().replace(/\s+/g, "-");
+// The backup the Head Admin can read: a summary of the month, then the lists behind it.
+function monthDoc(d, month) {
+  const num = v => Number(v) || 0, sum = (list, f) => list.reduce((n, x) => n + num(f(x)), 0);
+  const inMonth = v => String(v || "").slice(0, 7) === month;
+  const classes = Object.fromEntries(d.classes.map(c => [c.id, c.name])), students = Object.fromEntries(d.students.map(s => [s.id, s]));
+  const phones = Object.fromEntries(d.student_contacts.map(p => [p.student_id, p.guardian_phone])), invoices = Object.fromEntries(d.fee_invoices.map(i => [i.id, i]));
+  const st = id => students[id] || {}, active = d.students.filter(s => stateOf(s) === "active");
+  const paid = d.fee_payments.filter(p => inMonth(p.paid_on)), gifts = d.donations.filter(x => !x.cancelled && inMonth(x.received_on));
+  const spent = d.expenses.filter(x => !x.cancelled && inMonth(x.spent_on)), salaries = d.salary_payments.filter(x => !x.cancelled && inMonth(x.month));
+  const owing = d.fee_invoices.filter(i => balance(i) > 0), marks = d.attendance.filter(a => inMonth(a.date));
+  const got = sum(paid, p => p.amount), given = sum(gifts, x => x.amount), out = sum(spent, x => x.amount);
+  const count = (list, status) => String(list.filter(a => a.status === status).length);
+  const table = (title, columns, rows, foot) => ({ type: "table", title: t(title), columns: columns.map(([k, w]) => [t(k), w]), rows, foot });
+  return {
+    title: t("mbReport"), showAddress: true,
+    band: [t("mbOf") + " " + monthName(month), t("mbFrom") + " " + day(month + "-01") + " " + t("mbTill") + " " + day(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).toISOString().slice(0, 10))],
+    blocks: [
+      { type: "cards", title: t("mbSummary"), items: [
+        [t("mbActive"), String(active.length), CONFIG.colors.navy], [t("mbNew"), String(d.students.filter(s => inMonth(s.admission_date)).length), "#1f7a4d"], [t("mbStaff"), String(d.allowed_users.filter(u => u.active && !u.owner).length), "#1d4e89"],
+        [t("mbFees"), money(got), "#1f7a4d"], [t("mbGifts"), money(given), "#1f7a4d"], [t("mbSpent"), money(out), "#a23b2a"],
+        [t("mbNet"), money(got + given - out), got + given - out < 0 ? "#a23b2a" : "#1f7a4d"], [t("mbPaidSalary"), money(sum(salaries, x => x.net)), "#8a6a12"], [t("mbOwed"), money(sum(owing, balance)), "#a23b2a"]] },
+      ...monthCharts(spent, sum, got, given, out),
+      table("students", [["student_no", 2], ["name", 3], ["father_name", 3], ["class_id", 2], ["guardian_phone", 3], ["status", 2]],
+        d.students.map(s => [ltr(s.student_no || ""), s.name, s.father_name, classes[s.class_id], ltr(phones[s.id] || ""), t(stateOf(s))]),
+        [t("mbTotal"), ltr(d.students.length), "", "", "", ""]),
+      table("attendance", [["class_id", 4], ["present", 2], ["absent", 2], ["late", 2]],
+        d.classes.map(c => { const list = marks.filter(a => a.class_id === c.id); return [c.name, count(list, "present"), count(list, "absent"), count(list, "late")]; }),
+        [t("mbTotal"), count(marks, "present"), count(marks, "absent"), count(marks, "late")]),
+      table("payments", [["date", 2], ["receiptNo", 2], ["name", 4], ["method", 2], ["amount", 2]],
+        paid.map(p => [day(p.paid_on), ltr(p.receipt_no), st((invoices[p.invoice_id] || {}).student_id).name, t(p.method), money(p.amount)]),
+        [t("mbTotal"), "", "", "", money(got)]),
+      table("mbOwedList", [["name", 4], ["class_id", 3], ["month", 2], ["balance", 2]],
+        owing.map(i => [st(i.student_id).name, classes[st(i.student_id).class_id], ltr(String(i.month).slice(0, 7)), money(balance(i))]),
+        [t("mbTotal"), "", "", money(sum(owing, balance))]),
+      table("donations", [["date", 2], ["receiptNo", 2], ["donor_name", 4], ["fund", 2], ["amount", 2]],
+        gifts.map(x => [day(x.received_on), ltr(x.receipt_no), x.donor_name, fundName(x), money(x.amount)]),
+        [t("mbTotal"), "", "", "", money(given)]),
+      table("expenses", [["date", 2], ["category", 2], ["paid_to", 4], ["amount", 2]],
+        spent.map(x => [day(x.spent_on), t("cat_" + x.category), x.paid_to, money(x.amount)]),
+        [t("mbTotal"), "", "", money(out)]),
+      table("salary", [["name", 4], ["monthlySalary", 2], ["netPay", 2]], salaries.map(x => [x.name, money(x.base), money(x.net)]),
+        [t("mbTotal"), money(sum(salaries, x => x.base)), money(sum(salaries, x => x.net))]),
+      { type: "checks", title: t("mbTodo"), items: monthChecks(d, month, active, owing) },
+      { type: "sign", labels: [t("head")] }
+    ]
+  };
+}
+// Where the money went: each kind of spending from the most to the least, and income beside spending.
+function monthCharts(spent, sum, got, given, out) {
+  const kinds = [...new Set(spent.map(x => x.category))].map(k => [k, sum(spent.filter(x => x.category === k), x => x.amount)]).sort((a, b) => b[1] - a[1]);
+  const bars = kinds.map(([k, v], i) => {
+    const tag = kinds.length < 2 ? "" : i === 0 ? " — " + t("mbMost") : i === kinds.length - 1 ? " — " + t("mbLeast") : "";
+    return [t("cat_" + k), v, money(v) + "  " + ltr(Math.round(v / out * 100) + "%") + tag, i === 0 ? "#a23b2a" : i === kinds.length - 1 ? "#1f7a4d" : "#b8860b"];
+  });
+  return [
+    ...(bars.length ? [{ type: "bars", title: t("mbWhere"), items: bars }] : []),
+    { type: "bars", title: t("mbInOut"), items: [[t("mbFees"), got, money(got), "#1f7a4d"], [t("mbGifts"), given, money(given), "#1d4e89"], [t("mbSpent"), out, money(out), "#a23b2a"]] }
+  ];
+}
+Object.assign(TEXT.ur, { mbWhere: "خرچ کہاں ہوا؟", mbInOut: "آمدن اور خرچ", mbMost: "سب سے زیادہ", mbLeast: "سب سے کم" });
+Object.assign(TEXT.en, { mbWhere: "Where was money spent?", mbInOut: "Income and spending", mbMost: "most", mbLeast: "least" });
+
+// What still needs doing, worked out from the records: ticked when there is nothing left, with the number when there is.
+function monthChecks(d, month, active, owing) {
+  const have = (list, key) => new Set(list.map(x => x[key]));
+  const billed = have(d.fee_invoices.filter(i => String(i.month).slice(0, 7) === month), "student_id");
+  const phoned = have(d.student_contacts.filter(p => String(p.guardian_phone || "").trim()), "student_id");
+  const marked = have(d.attendance.filter(a => String(a.date).slice(0, 7) === month), "class_id");
+  const paid = have(d.salary_payments.filter(p => !p.cancelled && String(p.month).slice(0, 7) === month), "email");
+  const busy = have(d.assignments, "teacher_email");
+  const check = (key, left) => ({ label: t(key), ok: !left, note: left ? t("mbLeft") + ": " + ltr(left) : t("mbOk") });
+  return [
+    check("mbcFees", active.filter(s => !billed.has(s.id)).length),
+    check("mbcOwed", new Set(owing.map(i => i.student_id)).size),
+    check("mbcPhone", active.filter(s => !phoned.has(s.id)).length),
+    check("mbcClass", active.filter(s => !s.class_id).length),
+    check("mbcAttendance", d.classes.filter(c => c.active !== false && !marked.has(c.id)).length),
+    check("mbcSalary", d.staff_salaries.filter(x => num0(x.amount) > 0 && !paid.has(x.email)).length),
+    check("mbcTeacher", d.allowed_users.filter(u => u.active && u.role === "teacher" && !busy.has(u.email)).length),
+    // Empty boxes for the head's own notes, filled in by hand on the printed page.
+    ...[1, 2, 3].map(() => ({ label: t("mbOwn") }))
+  ];
+}
+const num0 = v => Number(v) || 0;
+Object.assign(TEXT.ur, { mbTotal: "کل ٹوٹل", mbTodo: "کرنے والے کام (✓ مکمل، خالی خانہ = توجہ چاہیے)", mbLeft: "باقی", mbOk: "مکمل", mbcFees: "سب طلبہ کی اس مہینے کی فیس جاری ہوئی", mbcOwed: "تمام طلبہ کی فیس وصول ہو گئی", mbcPhone: "سب طلبہ کے والدین کا فون درج ہے", mbcClass: "ہر طالب علم کلاس میں شامل ہے", mbcAttendance: "ہر کلاس کی حاضری لگی", mbcSalary: "سب کی تنخواہ ادا ہوئی", mbcTeacher: "ہر استاد کو کلاس دی گئی", mbOwn: "دوسرا کام: ..................................................." });
+Object.assign(TEXT.en, { mbTotal: "Total", mbTodo: "Things to do (✓ done, empty box = needs attention)", mbLeft: "Left", mbOk: "Done", mbcFees: "This month's fee issued to every student", mbcOwed: "All fees collected", mbcPhone: "Every student has a parent's phone", mbcClass: "Every student is in a class", mbcAttendance: "Attendance marked for every class", mbcSalary: "All salaries paid", mbcTeacher: "Every teacher has a class", mbOwn: "Other task: ..................................................." });
+Object.assign(TEXT.ur, { mbFile: "رپورٹ", mbGet: "اس مہینے کی رپورٹ PDF", mbAnytime: "مکمل رپورٹ (خلاصہ، خاکے، ٹوٹل اور باقی کام) جب چاہیں:", mbOf: "رپورٹ برائے ماہ", mbFrom: "مدت:", mbTill: "تا", mbReport: "ماہانہ مکمل رپورٹ", mbSummary: "خلاصہ", mbActive: "کل طلبہ", mbNew: "نئے داخلے", mbStaff: "عملہ", mbFees: "وصول فیس", mbGifts: "عطیات", mbSpent: "اخراجات", mbNet: "آمدن منفی خرچ", mbPaidSalary: "ادا شدہ تنخواہ", mbOwed: "بقایا فیس", mbOwedList: "بقایا فیس والے طلبہ" });
+Object.assign(TEXT.en, { mbFile: "Report", mbGet: "This month's report PDF", mbAnytime: "The full report (summary, charts, totals and what is left to do), any time:", mbOf: "Report for", mbFrom: "Period:", mbTill: "to", mbReport: "Monthly Full Report", mbSummary: "Summary", mbActive: "Students", mbNew: "New admissions", mbStaff: "Staff", mbFees: "Fees received", mbGifts: "Donations", mbSpent: "Expenses", mbNet: "Income less spending", mbPaidSalary: "Salaries paid", mbOwed: "Unpaid fees", mbOwedList: "Students with unpaid fees" });
+
+const MONTH_FIRST = "2026-12", MONTH_LATER = 2, monthKey = backupKey + "-month";
+// The month whose backup is due on a given day (YYYY-MM-DD): this month on its last day, otherwise the one before.
+function dueMonth(date) {
+  const d = new Date(date + "T00:00:00Z"), next = new Date(d.getTime() + 864e5);
+  if (next.getUTCDate() !== 1) d.setUTCDate(0);
+  return d.toISOString().slice(0, 7);
+}
+function monthState(month) {
+  try { const s = JSON.parse(localStorage.getItem(monthKey)); if (s && s.month === month) return s; } catch (e) {}
+  return { month, later: 0, laterAt: 0, saved: false, sent: false };
+}
+const keepMonth = s => { try { localStorage.setItem(monthKey, JSON.stringify(s)); } catch (e) {} };
+
+let monthBusy = false;
+async function monthCheck() {
+  if (monthBusy || role !== "head" || guest || practice.on || ownerAccount || !navigator.onLine) return;
+  const month = dueMonth(today()), state = monthState(month);
+  if (month < MONTH_FIRST || (state.saved && state.sent) || Date.now() - state.laterAt < 3 * 36e5) return;
+  // Wait behind the fingerprint lock or any other box.
+  if ($("lockScreen") || document.querySelector("dialog[open]")) { setTimeout(monthCheck, 3000); return; }
+  monthBusy = true;
+  let text, file, pdf;
+  try {
+    const data = await readAll();
+    text = JSON.stringify({ app: CONFIG.code, version: APP_VERSION, made: new Date().toISOString(), tables: data });
+    // Phones only let a few file types be shared, so the emailed copy is the same backup as a .txt file.
+    file = new File([text], monthReportName(month) + "-data.txt", { type: "text/plain" });
+    pdf = new File([toPdf(await drawPages(monthDoc(data, month)))], monthReportName(month) + ".pdf", { type: "application/pdf" });
+  } catch (e) { monthBusy = false; return; }   // no complete backup now; ask again next time
+  if ($("lockScreen") || document.querySelector("dialog[open]")) { monthBusy = false; setTimeout(monthCheck, 3000); return; }
+
+  const canMail = !!(navigator.canShare && navigator.canShare({ files: [pdf, file] }));
+  if (!canMail) state.sent = true;             // this browser cannot attach a file: the download is enough
+  let failed = false, finished = false;
+  const must = () => state.later >= MONTH_LATER && !failed;
+  const d = h("dialog", {});
+  const finish = () => { finished = true; monthBusy = false; d.close(); d.remove(); };
+  const paint = () => {
+    keepMonth(state);
+    if (state.saved && state.sent) { toast(t("mbDone")); return finish(); }
+    d.dataset.stay = must() ? "1" : "";
+    d.replaceChildren(h("h3", { textContent: t("mbTitle") }), h("p", { textContent: t("mbText") }),
+      ...(must() ? [h("p", {}, h("b", { textContent: t("mbMust") }))] : []),
+      ...(canMail && !state.sent ? [h("p", {}, h("small", { textContent: t("mbHow") }))] : []),
+      h("div", { className: "actions" },
+        btn((state.saved ? "✓ " : "") + t("mbDown"), state.saved ? "outline" : "primary", () => {
+          saveFile(pdf, pdf.name);
+          try { localStorage.setItem(backupKey, Date.now()); } catch (e) {}
+          state.saved = true; paint();
+        }, "download"),
+        ...(canMail ? [btn((state.sent ? "✓ " : "") + t("mbMail"), state.sent ? "outline" : "primary", async () => {
+          try { await navigator.share({ files: [pdf, file], title: pdf.name }); state.sent = true; }
+          catch (e) { if (e.name !== "AbortError") { failed = true; toast(t("mbFail")); } }
+          paint();
+        })] : []),
+        ...(must() ? [] : [btn(t("mbLater"), "outline", () => { state.later++; state.laterAt = Date.now(); keepMonth(state); finish(); })])));
+  };
+  d.addEventListener("cancel", e => { e.preventDefault(); });
+  d.addEventListener("close", () => { if (!finished) d.showModal(); });
+  document.body.append(d);
+  d.showModal();
+  paint();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) monthCheck(); });

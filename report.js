@@ -11,7 +11,7 @@ function loadImage(src) {
 
 // blocks: {type:"pairs",title,items:[[label,value]]} | {type:"table",title,columns:[[label,width]],rows} |
 //         {type:"totals",items} | {type:"sign",labels}
-async function drawPages({ title, subtitle, blocks, landscape, sample, stamp, org, showAddress }) {
+async function drawPages({ title, subtitle, band, blocks, landscape, sample, stamp, org, showAddress }) {
   const rtl = lang === "ur", family = PDF_FONTS[lang];
   await Promise.allSettled([document.fonts.load("24px " + family, rtl ? "ابجد" : "abc"), document.fonts.load("700 24px " + family, rtl ? "ابجد" : "abc")]);
   const logo = await loadImage("logo.png?v=2.4.0");
@@ -80,6 +80,14 @@ async function drawPages({ title, subtitle, blocks, landscape, sample, stamp, or
       wrap(SCHOOL[lang].address, 640, 15).slice(0, 2).forEach((line, i) => write(line, inner - 640, 640, 112 + i * (rtl ? 26 : 20), 15, { color: "#5d6b7e", align: "end" }));
       y = 185;
     }
+    // A coloured strip on every page, for reports where the month must be seen at once.
+    if (band) {
+      const h = lineH(30) + lineH(17) + 18;
+      c.fillStyle = CONFIG.colors.navy; c.fillRect(M, y, inner, h);
+      write(band[0], 0, inner, y + 6, 30, { bold: true, color: "#fff", align: "center" });
+      write(band[1], 0, inner, y + 8 + lineH(30), 17, { color: CONFIG.colors.accent, align: "center" });
+      y += h + 18;
+    }
     if (subtitle) { write(subtitle, 0, inner, y, 21, { color: "#5d6b7e" }); y += lineH(21) + 12; }
   };
   const room = h => { if (y + h > H - 100) { newPage(); return true; } return false; };
@@ -100,6 +108,52 @@ async function drawPages({ title, subtitle, blocks, landscape, sample, stamp, or
       write("(" + b.marks + ")", inner - 130, 116, y + 5, 22, { bold: true, align: "end" });
       y += lineH(24) + 14;
     }
+    if (b.type === "cards") {
+      heading(b.title);
+      const gap = 18, w = (inner - 2 * gap) / 3, h = lineH(19) + lineH(28) + 34;
+      b.items.forEach(([label, value, color], i) => {
+        if (i % 3 === 0) { if (i) y += h + gap; room(h); }
+        const x = left((i % 3) * (w + gap), w);
+        c.fillStyle = "#f6f4f1"; c.fillRect(x, y, w, h);
+        c.fillStyle = color || CONFIG.colors.navy; c.fillRect(x, y, w, 8);
+        write(label, (i % 3) * (w + gap) + 10, w - 20, y + 16, 19, { color: "#5d6b7e", align: "center" });
+        write(value, (i % 3) * (w + gap) + 10, w - 20, y + 16 + lineH(19), 28, { bold: true, color: color || CONFIG.colors.navy, align: "center" });
+      });
+      y += h;
+    }
+    if (b.type === "checks") {
+      heading(b.title);
+      const h = lineH(20) + 22;
+      for (const [i, item] of b.items.entries()) {
+        // The last three lines stay with the signature under them.
+        const tail = b.items.length - i;
+        room(tail === 3 ? 3 * h + 200 : h);
+        const color = item.ok === undefined ? "#8a8d91" : item.ok ? "#1f7a4d" : "#a23b2a";
+        c.fillStyle = item.ok === false ? "#fbefec" : "#fff"; c.fillRect(M, y + 2, inner, h - 4);
+        const x = left(14, 34), top = y + (h - 34) / 2;
+        c.strokeStyle = color; c.lineWidth = 3; c.strokeRect(x, top, 34, 34);
+        if (item.ok) { c.lineWidth = 5; c.beginPath(); c.moveTo(x + 7, top + 18); c.lineTo(x + 15, top + 26); c.lineTo(x + 28, top + 8); c.stroke(); }
+        write(item.label, 66, 620, y + 11, 20, { bold: item.ok === false });
+        if (item.note) write(item.note, 700, inner - 712, y + 11, 19, { bold: true, color, align: "end" });
+        y += h;
+        c.fillStyle = "#e8edf2"; c.fillRect(M, y - 1, inner, 1);
+      }
+    }
+    // Horizontal bars: [label, amount, text beside the bar, colour]. The longest bar is the largest amount.
+    if (b.type === "bars") {
+      const h = lineH(19) + 18, max = Math.max(1, ...b.items.map(x => x[1]));
+      // The heading never stands without its bars.
+      room(lineH(24) + 6 + b.items.length * h);
+      heading(b.title);
+      for (const [label, value, shown, color] of b.items) {
+        write(label, 0, 250, y + 9, 19, { bold: true });
+        const full = inner - 270 - 330, w = Math.max(value > 0 ? 8 : 0, full * value / max);
+        c.fillStyle = "#efece7"; c.fillRect(left(270, full), y + 14, full, h - 28);
+        c.fillStyle = color; c.fillRect(left(270, w), y + 14, w, h - 28);
+        write(shown, inner - 320, 320, y + 9, 19, { bold: true, color, align: "end" });
+        y += h;
+      }
+    }
     if (b.type === "pairs") {
       heading(b.title);
       for (const [label, value] of b.items) {
@@ -117,10 +171,10 @@ async function drawPages({ title, subtitle, blocks, landscape, sample, stamp, or
       const sum = b.columns.reduce((n, col) => n + col[1], 0);
       const widths = b.columns.map(col => col[1] / sum * inner);
       const n = b.columns.length, size = n > 11 ? 13 : n > 7 ? 15 : 18, pad = n > 7 ? 4 : 8;
-      const row = (cells, head, shade) => {
+      const row = (cells, head, shade, extra = 0) => {
         const lines = cells.map((v, i) => wrap(v === 0 ? "0" : v || "—", widths[i] - 2 * pad, size, head));
         const h = Math.max(...lines.map(l => l.length)) * lineH(size) + 12;
-        if (!head && room(h)) row(b.columns.map(col => col[0]), true);
+        if (!head && room(h + extra)) row(b.columns.map(col => col[0]), true);
         if (head) room(h + 80);
         if (head || shade) { c.fillStyle = head ? CONFIG.colors.navy : "#f5f7fa"; c.fillRect(M, y, inner, h); }
         let s = 0;
@@ -132,7 +186,18 @@ async function drawPages({ title, subtitle, blocks, landscape, sample, stamp, or
         c.fillStyle = "#e8edf2"; c.fillRect(M, y - 1, inner, 1);
       };
       row(b.columns.map(col => col[0]), true);
-      b.rows.forEach((cells, i) => row(cells, false, i % 2));
+      // The last row takes the total with it to the next page, so a total never stands alone.
+      b.rows.forEach((cells, i) => row(cells, false, i % 2, b.foot && i === b.rows.length - 1 ? lineH(size + 2) + 16 : 0));
+      // The total sits under its own column, in a tinted row with a line above it.
+      if (b.foot && b.rows.length) {
+        const h = lineH(size + 2) + 16;
+        room(h);
+        c.fillStyle = "#efe9df"; c.fillRect(M, y, inner, h);
+        c.fillStyle = CONFIG.colors.navy; c.fillRect(M, y, inner, 3);
+        let s = 0;
+        b.foot.forEach((text, i) => { if (text) write(text, s + pad, widths[i] - 2 * pad, y + 8, size + 2, { bold: true, color: CONFIG.colors.navy }); s += widths[i]; });
+        y += h;
+      }
       if (!b.rows.length) { write(t("empty"), 0, inner, y + 10, 20, { align: "center", color: "#5d6b7e" }); y += lineH(20) + 20; }
     }
     if (b.type === "totals") {

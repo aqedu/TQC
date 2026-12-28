@@ -113,6 +113,23 @@ function voucherDoc(e) {
   };
 }
 
+// What the institute holds now, by the app's own records: every fee and donation received, less every expense
+// (salaries are expenses too). For the dashboard of those who see money.
+async function moneyInHand() {
+  if (guest || (role !== "head" && role !== "accountant")) return null;
+  try {
+    const [paid, gifts, spent] = await Promise.all([rows("fee_payments", "id"), rows("donations", "id"), rows("expenses", "id")]);
+    const got = total(paid) + total(gifts.filter(g => !g.cancelled)), out = total(spent.filter(e => !e.cancelled));
+    const left = Math.round((got - out) * 100) / 100;
+    const box = h("button", { type: "button", className: "inHand" + (left < 0 ? " low" : ""), onclick: () => go("expenses") },
+      h("span", { textContent: t("inHand") }), h("b", { textContent: money(left) }),
+      h("small", { textContent: t("received") + ": " + money(got) + "  •  " + t("totalSpent") + ": " + money(out) }));
+    return box;
+  } catch (e) { return null; }   // a part sum would mislead: show nothing
+}
+Object.assign(TEXT.ur, { inHand: "ادارے کے پاس موجود رقم" });
+Object.assign(TEXT.en, { inHand: "Money the institute holds now" });
+
 async function expensesView(box) {
   const [all, payments, gifts] = await Promise.all([rows("expenses", "id", false), rows("fee_payments", "id"), rows("donations", "id"), loadStaff()]);
   const back = () => go("expenses", { month: view.month });

@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.55.1";
+const APP_VERSION = "2.56.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -272,7 +272,7 @@ window.addEventListener("popstate", () => {
   backArmed = false;
   if (!role) return;
   const dialog = document.querySelector("dialog[open]"), sheet = document.querySelector(".quickShade");
-  if (dialog) dialog.close();
+  if (dialog) { if (!dialog.dataset.stay) dialog.close(); }
   else if (sheet) sheet.remove();
   else if ($("app").classList.contains("open")) menu(false);
   else if (view.page !== "home") goBack();
@@ -376,6 +376,8 @@ const VIEWS = {
       h("p", { textContent: t(role) + "  •  " + new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) }),
       guest ? null : h("p", {}, h("bdi", { textContent: user.email }))));
     if (QUICK_ROLES[role] && !guest) box.append(quickButtons());
+    const money = await moneyInHand();
+    if (money) box.append(money);
     const late = offlineNotice();
     if (late) box.append(late);
     const notice = await messageNotice();
@@ -589,8 +591,6 @@ const VIEWS = {
     if (lock) box.append(lock);
     const monthly = monthlyCard();
     if (monthly) box.append(monthly);
-    const weekly = weeklyCard();
-    if (weekly) box.append(weekly);
     const seal = sealCard();
     if (seal) box.append(seal);
     const backup = backupCard();
@@ -974,7 +974,7 @@ async function start() {
     if (saved === "ur" || saved === "en") setLang(saved, false); else setLang(lang);
     if (await isCurrent()) {
       await sendQueue();
-      show("app"); listen(); go("home"); lockStart(); warmShell(); ownerAccount = !!data.owner; saveOffline(ownerAccount);
+      show("app"); listen(); go("home"); lockStart(); warmShell(); ownerAccount = !!data.owner; saveOffline(ownerAccount); monthCheck();
     }
   } catch (e) {
     // A weak connection must not look like being signed out.
