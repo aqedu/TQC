@@ -143,9 +143,9 @@ input.switch::after{content:"";position:absolute;top:3px;inset-inline-start:3px;
 input.switch:checked{background:var(--emerald)}
 input.switch:checked::after{inset-inline-start:23px}
 .actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-dialog{border:0;border-radius:14px;padding:20px;max-width:min(92vw,400px);color:var(--ink);box-shadow:0 20px 60px #0005}
+dialog{border:0;border-radius:14px;padding:20px;max-width:min(92%,400px);color:var(--ink);box-shadow:0 20px 60px #0005}
 dialog::backdrop{background:#00000088}
-.toast{position:fixed;z-index:40;bottom:84px;inset-inline-end:16px;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);padding:10px 16px;background:#fff;border:1px solid var(--gray);border-inline-start:4px solid var(--emerald);border-radius:10px;box-shadow:0 8px 28px #0003}
+.toast{position:fixed;z-index:40;bottom:84px;inset-inline-end:16px;display:flex;align-items:center;gap:10px;max-width:calc(100% - 32px);padding:10px 16px;background:#fff;border:1px solid var(--gray);border-inline-start:4px solid var(--emerald);border-radius:10px;box-shadow:0 8px 28px #0003}
 .state{display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 12px;text-align:center}
 .state>svg{width:40px;height:40px;color:var(--gold)}
 .skeleton i{display:block;height:72px;border-radius:14px;margin-bottom:14px;background:linear-gradient(90deg,var(--gray) 25%,#f6f8fa 50%,var(--gray) 75%) 0 0/300% 100%;animation:shimmer 1.2s infinite}
@@ -318,7 +318,7 @@ textarea.scriptCode{display:block;height:130px;white-space:pre;font:12px/1.5 mon
 @keyframes quickTurn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .quick.spin .qi::after { animation: none; } }
 .quickShade { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
-.quickSheet { background: #fff; color: #111; width: 100%; max-width: 520px; max-height: 90vh; overflow: auto; border-radius: 24px 24px 0 0; padding: 14px 18px 22px; }
+.quickSheet { background: #fff; color: #111; width: 100%; max-width: 520px; max-height: 90%; overflow: auto; border-radius: 24px 24px 0 0; padding: 14px 18px 22px; }
 .quickSheet label { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding: 4px 0; margin: 0; }
 .quickSheet input { width: 22px; height: 22px; min-height: 0; accent-color: #0f5a45; flex: none; }
 .quickSheet button { margin-top: 12px; }
@@ -340,4 +340,4 @@ html button.inHandEye,html[lang] button.inHandEye,html.cream button.inHandEye{di
 .inHandEye .i{width:20px;height:20px}
 .inHand.low{background:#fbefec;border-color:#eccbc3;color:#a23b2a}
 .devices .line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}.devices small{display:block;opacity:.7}
-.billField{display:flex;flex-direction:column;gap:8px;margin:12px 0;align-items:flex-start}.billPreview img{max-width:100%;max-height:320px;border-radius:10px;display:block}.billPreview small{display:block;margin:6px 0}dialog.billView{width:min(96vw,720px);max-width:96vw}dialog.billView img{width:100%;height:auto;max-height:70vh;object-fit:contain}
+.billField{display:flex;flex-direction:column;gap:8px;margin:12px 0;align-items:flex-start}.billPreview img{max-width:100%;max-height:320px;border-radius:10px;display:block}.billPreview small{display:block;margin:6px 0}dialog.billView{width:96%;max-width:min(96%,720px)}dialog.billView img{display:block;width:100%;height:auto;margin-top:12px}dialog.billView .actions{justify-content:flex-start}

@@ -160,9 +160,12 @@ async function showBill(bill, replace) {
     blob = data;
   }
   const src = URL.createObjectURL(blob), file = new File([blob], CONFIG.code + "-bill-" + bill.expense_id + ".jpg", { type: "image/jpeg" });
-  const d = h("dialog", { className: "billView" }, h("h3", { textContent: t("billPhoto") }), h("img", { src, alt: "" }),
-    h("div", { className: "actions" }, navigator.canShare && navigator.canShare({ files: [file] }) ? btn(t("billShare"), "primary", () => navigator.share({ files: [file] }).catch(() => {})) : null,
-      replace ? btn(t("billReplace"), "outline", () => { d.close(); replace(); }) : null, btn(t("mbClose2"), "outline", () => d.close())));
+  // The buttons sit above the picture, so Close is in reach however large the picture is.
+  const d = h("dialog", { className: "billView" }, h("h3", { textContent: t("billPhoto") }),
+    h("div", { className: "actions" }, btn(t("mbClose2"), "primary", () => d.close()),
+      navigator.canShare && navigator.canShare({ files: [file] }) ? btn(t("billShare"), "outline", () => navigator.share({ files: [file] }).catch(() => {})) : null,
+      replace ? btn(t("billReplace"), "outline", () => { d.close(); replace(); }) : null),
+    h("img", { src, alt: "" }));
   d.onclose = () => { URL.revokeObjectURL(src); d.remove(); };
   document.body.append(d);
   d.showModal();
