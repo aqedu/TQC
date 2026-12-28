@@ -24,7 +24,92 @@ function amountWords(amount, ur) {
 
 const fundName = d => d.fund === "other" && d.purpose ? d.purpose : t("fund_" + d.fund);
 
+Object.assign(TEXT.ur, { period_note: "مدت (اختیاری، مثلاً 1 جولائی تا 1 نومبر)", rcDate: "تاریخِ وصولی", rcMonthly: "ماہانہ تعاون", rcAmount: "وصول شدہ رقم", rcDonor: "خصوصی معاون", rcPhone: "فون نمبر", rcContact: "رابطہ",
+  rcThanks: "دینی تعلیم کے لیے آپ کے فراخدلانہ تعاون کا شکریہ۔", rcDua: "اللہ تعالیٰ اسے قبول فرمائے اور آپ اور آپ کے اہلِ خانہ کے لیے صدقۂ جاریہ بنائے۔ آمین", rcSign: "دستخط ذمہ دار و مہتمم", rcReceived: "وصول شدہ",
+  shareReceipt: "رسید PDF بھیجیں", periodSql: "مدت محفوظ کرنے کے لیے پہلے update_5.0.sql چلائیں، یا یہ خانہ خالی چھوڑیں" });
+Object.assign(TEXT.en, { period_note: "Period (optional, e.g. 1 July to 1 November)", rcDate: "Date of Receipt", rcMonthly: "MONTHLY CONTRIBUTION", rcAmount: "Amount Received", rcDonor: "Special Contributor", rcPhone: "Phone Number", rcContact: "Contact",
+  rcThanks: "Thank you for your generous support for Islamic education.", rcDua: "May Allah accept it and make it a Sadaqah Jariyah for you and your family. Ameen.", rcSign: "Signature of Head / In-charge", rcReceived: "RECEIVED",
+  shareReceipt: "Send receipt PDF", periodSql: "To save a period, run update_5.0.sql first, or leave that box empty" });
+
+// Darul Furqan's receipt: building on the left and logo on the right in both languages.
+async function drawSchoolReceipt(d) {
+  const R = CONFIG.receipt, S = R[lang], ur = lang === "ur", family = PDF_FONTS[lang];
+  await Promise.allSettled([document.fonts.load("24px " + family, ur ? "ابجد" : "abc"), document.fonts.load("700 24px " + family, ur ? "ابجد" : "abc")]);
+  const [logo, building] = await Promise.all([loadImage("logo.png?v=2.4.0"), loadImage("building.png?v=1")]);
+  const W = 1754, H = 1240, M = 90, inner = W - 2 * M, green = "#0f5a45", gold = "#c29a3d";
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext("2d");
+  const at = (s, w) => ur ? W - M - s - w : M + s;
+  const write = (str, x, y, size, { bold, color = "#1c2b25", align = "center", rtl = ur, max, font = family } = {}) => {
+    c.font = (bold ? "700 " : "400 ") + size + "px " + font;
+    c.fillStyle = color; c.textAlign = align; c.textBaseline = "middle"; c.direction = rtl ? "rtl" : "ltr";
+    c.fillText(str, x, y, max);
+  };
+  const box = (x, y, w, h, radius, fill, stroke, line = 3) => {
+    c.beginPath(); c.moveTo(x + radius, y);
+    for (const [ax, ay, bx, by] of [[x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y], [x, y, x + w, y]]) c.arcTo(ax, ay, bx, by, radius);
+    c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = line; c.stroke(); }
+  };
+  // A label on the reading side, then the value on a dashed line.
+  const field = (label, value, s, w, y, { size = 40, color, lw = 360 } = {}) => {
+    write(label + ":", ur ? W - M - s : M + s, y, 34, { bold: true, color: "#14468c", align: ur ? "right" : "left", max: lw - 16 });
+    const x = at(s + lw, w - lw);
+    c.save(); c.setLineDash([14, 10]); c.fillStyle = c.strokeStyle = "#b79a55"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x, y + 32); c.lineTo(x + w - lw, y + 32); c.stroke(); c.restore();
+    write(value, x + (w - lw) / 2, y - 2, size, { bold: true, color, max: w - lw - 20 });
+  };
+
+  c.fillStyle = "#fffdf8"; c.fillRect(0, 0, W, H);
+  box(20, 20, W - 40, H - 40, 28, null, green, 7);
+  box(36, 36, W - 72, H - 72, 16, null, gold, 2);
+  const shade = c.createLinearGradient(0, 48, W, 390);
+  shade.addColorStop(0, "#0f5a45"); shade.addColorStop(1, "#0a3f31");
+  box(48, 48, W - 96, 340, 12, shade);
+  c.fillStyle = gold; c.fillRect(48, 388, W - 96, 8);
+  box(78, 132, 236, 172, 18, "#fff");
+  if (building) c.drawImage(building, 85, 139, 222, 158);
+  box(78, 132, 236, 172, 18, null, "#e6c56a", 6);
+  box(1440, 90, 236, 256, 18, "#fff", "#e6c56a", 6);
+  if (logo) { const k = Math.min(206 / logo.width, 226 / logo.height); c.drawImage(logo, 1558 - logo.width * k / 2, 218 - logo.height * k / 2, logo.width * k, logo.height * k); }
+  write(S.name, W / 2, ur ? 135 : 130, ur ? 58 : 46, { bold: true, color: "#fff", max: 1070 });
+  write(S.address, W / 2, 232, ur ? 38 : 30, { color: "#f3dc9b", max: 1070 });
+  write(t("rcContact") + ": " + ltr(R.phone) + "     " + S.head, W / 2, 322, ur ? 36 : 32, { color: "#fff", max: 1070 });
+
+  field(t("receiptNo"), ltr(String(d.receipt_no)), 0, 330, 470, { lw: 200, size: 36 });
+  field(t("rcDate"), d.period_note || day(d.received_on), 360, 790, 470, { lw: 270, size: 36 });
+  box(at(1180, inner - 1180), 434, inner - 1180, 76, 38, green, gold, 3);
+  write(d.period_note ? t("rcMonthly") : fundName(d), at(1180, inner - 1180) + (inner - 1180) / 2, 472, ur ? 34 : 24, { bold: true, color: "#fff", max: inner - 1210 });
+
+  box(M - 12, 536, inner + 24, 362, 20, "#f6f1e1", "#dcc786", 2);
+  field(t("rcAmount"), money(d.amount), 10, inner - 20, 600, { size: 60, color: green });
+  field(t("rcDonor"), d.donor_name, 10, inner - 20, 690, { size: 46 });
+  field(t("rcPhone"), d.donor_phone ? ltr(d.donor_phone) : "", 10, inner - 20, 775);
+  field(t("sumOf"), amountWords(d.amount, ur), 10, inner - 20, 855, { size: 34 });
+  write([t("fund") + ": " + fundName(d), t("payBy") + ": " + [t(d.method), d.account, d.ref_no && ltr(d.ref_no)].filter(Boolean).join(" — "),
+    t("receivedBy") + ": " + nameOf(d.received_by), d.period_note ? t("date") + ": " + day(d.received_on) : ""].filter(Boolean).join("     "), W / 2, 930, ur ? 28 : 24, { color: "#5d6b7e", max: inner });
+  write(t("rcThanks"), W / 2, 982, ur ? 32 : 28, { max: inner });
+  write(t("rcDua"), W / 2, 1036, ur ? 34 : 28, { bold: true, color: green, max: inner });
+
+  c.fillStyle = green; c.fillRect(M, 1108, 500, 3);
+  write(S.head, M + 250, 1138, ur ? 34 : 32, { max: 490 });
+  write(t("rcSign"), M + 250, 1184, ur ? 26 : 22, { color: "#555", max: 490 });
+  const color = d.cancelled ? "#9b1c1c" : "#167c68";
+  c.save(); c.translate(810, 1135); c.rotate(-0.12); c.globalAlpha = .9;
+  box(-145, -50, 290, 100, 14, null, color, 7); box(-134, -39, 268, 78, 8, null, color, 2);
+  write(d.cancelled ? t("stampCancelled") : t("rcReceived"), 0, 0, ur ? 44 : 38, { bold: true, color, max: 250 });
+  c.restore();
+  box(1070, 1085, W - M - 1070, 112, 16, "#fff", "#9b1c1c", 3);
+  for (const [i, line] of [R.bank, R.jazz].entries()) write(line, 1092, 1120 + i * 44, 27, { bold: true, color: "#9b1c1c", align: "left", rtl: false, font: "monospace", max: W - M - 1070 - 40 });
+
+  if (guest || practiceDirty()) { c.save(); c.translate(W / 2, H / 2); c.rotate(-0.5); write(guest ? "نمونہ SAMPLE" : t("practiceTag"), 0, 0, 150, { bold: true, color: "#b4423c2e" }); c.restore(); }
+  return canvas;
+}
+
 async function drawReceipt(d) {
+  if (CONFIG.receipt) return drawSchoolReceipt(d);
   const ur = lang === "ur", family = PDF_FONTS[lang], arabic = '"Noto Naskh Arabic", serif', urdu = PDF_FONTS.ur;
   await Promise.allSettled([document.fonts.load("24px " + family, ur ? "ابجد" : "abc"), document.fonts.load("700 24px " + family, ur ? "ابجد" : "abc"),
     document.fonts.load("700 40px " + arabic, AYAH), document.fonts.load("24px " + urdu, AYAH_URDU)]);
@@ -107,6 +192,21 @@ async function downloadReceipt(d) {
   toast(t("preparing"));
   saveBlob(toPdf({ pages: [await drawReceipt(d)], landscape: true }), "receipt " + d.receipt_no + " " + d.donor_name);
 }
+// The PDF itself, through the phone's share sheet (WhatsApp cannot take a file straight to a number).
+const shareButton = d => !CONFIG.receipt || d.cancelled ? null : btn(t("shareReceipt"), "primary", async e => {
+  const b = e.currentTarget; b.disabled = true;
+  try {
+    toast(t("preparing"));
+    const blob = toPdf({ pages: [await drawReceipt(d)], landscape: true });
+    const file = new File([blob], CONFIG.code.replace(/\s+/g, "-") + "-receipt-" + d.receipt_no + ".pdf", { type: "application/pdf" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; }
+      catch (err) { if (err.name === "AbortError") return; }
+    }
+    saveBlob(blob, "receipt " + d.receipt_no + " " + d.donor_name);
+  } catch (err) { toast(t("pdfError")); }
+  finally { b.disabled = false; }
+}, "download");
 const receiptButton = (d, label = "receiptPdf", kind = "outline") => btn(t(label), kind, async e => {
   const b = e.currentTarget; b.disabled = true;
   try { await downloadReceipt(d); } finally { b.disabled = false; }
@@ -133,14 +233,15 @@ async function donationsView(box) {
   const all = await rows("donations", "receipt_no", false);
   const back = () => go("donations", { month: view.month });
   if (view.add && canMoney()) {
-    return formView(box, [["details", [["donor_name","text",true],["donor_phone","tel"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,["cash","cheque","draft","bank","online"].map(m => [m, t(m)])],["account","text"],["ref_no","text"],["received_on","date",true]]]],
+    return formView(box, [["details", [["donor_name","text",true],["donor_phone","tel"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,["cash","cheque","draft","bank","online"].map(m => [m, t(m)])],["account","text"],["ref_no","text"],["received_on","date",true],...(CONFIG.receipt ? [["period_note","text"]] : [])]]],
       { fund: "donation", method: "cash", received_on: today() },
       async values => {
         if (!(values.amount > 0)) return { message: "amount" };
         if (values.method !== "cash" && !values.account) return { message: "accountNeeded" };
         if (!values.account) delete values.account;
+        if (!values.period_note) delete values.period_note;
         const { data, error } = await client.from("donations").insert(values).select();
-        if (error) return error;
+        if (error) return /period_note/.test(error.message) ? { message: "periodSql" } : error;
         view.saved = data[0].id;
         await loadStaff();
         await downloadReceipt(data[0]);
@@ -173,7 +274,7 @@ async function donationsView(box) {
     shown.length ? pdfButton("downloadPdf", "donations " + (month || "all"), report) : null));
   if (saved) box.append(card(t("receiptReady") + " " + ltr(String(saved.receipt_no)),
     waNumber(saved.donor_phone) ? null : h("p", { textContent: t("noDonorNumber") }),
-    h("div", { className: "toolbar" }, donorButton(saved), receiptButton(saved, "receiptPdf", "primary"))));
+    h("div", { className: "toolbar" }, donorButton(saved), shareButton(saved), receiptButton(saved, "receiptPdf", "primary"))));
   box.append(h("div", { className: "filters" },
     chooser(month, t("month"), [["", t("allTime")], ...months.map(m => [m, monthName(m)])], v => { view.month = v; draw(); }),
     chooser(fund, t("fund"), [["", t("allFunds")], ...FUNDS.map(f => [f, t("fund_" + f)])], v => { view.fund = v; draw(); })));
@@ -183,6 +284,6 @@ async function donationsView(box) {
     h("div", { className: "line" }, h("b", { textContent: d.donor_name, dir: "auto" }), h("b", { textContent: money(d.amount) })),
     h("small", { textContent: [t("receiptNo") + " " + d.receipt_no, day(d.received_on), fundName(d), nameOf(d.received_by)].join(" · ") }),
     d.cancelled ? h("p", { className: "error", textContent: t("stampCancelled") + ": " + d.cancel_reason }) : null,
-    h("div", { className: "toolbar" }, donorButton(d), receiptButton(d), role === "head" && !guest && !d.cancelled ? btn(t("cancelReceipt"), "danger", () => go("donations", { cancel: d.id, month, edit: true })) : null)))
+    h("div", { className: "toolbar" }, donorButton(d), shareButton(d), receiptButton(d), role === "head" && !guest && !d.cancelled ? btn(t("cancelReceipt"), "danger", () => go("donations", { cancel: d.id, month, edit: true })) : null)))
     : emptyState("fees", t("empty"))));
 }
