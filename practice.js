@@ -83,7 +83,7 @@ function practiceData(mine) {
   const salary_payments = [];
   const messages = [{ id: 1, from_email: head, to_email: mine, body: "کل صبح 9 بجے تمام اساتذہ کی میٹنگ ہے۔", created_at: stamp(1), read_at: null },
     { id: 2, from_email: teacher, to_email: "", body: "مجھے پرسوں کی رخصت چاہیے۔", created_at: stamp(0), read_at: null }];
-  return { student_details: [], staff_salaries, salary_payments, messages, staff_attendance, staff_holidays: [], allowed_users: users, classes, subjects, assignments, students, student_contacts, attendance, test_marks, class_fees, student_fees, fee_invoices, fee_payments, donations, expenses, student_comments, exam_papers, activity_log };
+  return { donation_edits: [], student_details: [], staff_salaries, salary_payments, messages, staff_attendance, staff_holidays: [], allowed_users: users, classes, subjects, assignments, students, student_contacts, attendance, test_marks, class_fees, student_fees, fee_invoices, fee_payments, donations, expenses, student_comments, exam_papers, activity_log };
 }
 
 const PRACTICE_ROLES = ["head", "teacher", "admission_officer", "accountant"];
@@ -170,6 +170,11 @@ function practiceTable(name, real) {
     let out = [];
     if (q.op === "select") out = practiceScope(name, list).filter(match);
     if (q.op === "insert") for (const v of q.values) { const row = practiceDefaults(name, v, list); list.push(row); out.push(row); }
+    // The database keeps the old amount of a corrected receipt.
+    if (q.op === "update" && name === "donations" && "amount" in q.values[0]) {
+      const kept = await load("donation_edits").catch(() => practice.tables.donation_edits = []);
+      for (const r of list.filter(match)) kept.push({ id: kept.length + 1, donation_id: r.id, old_amount: r.amount, new_amount: q.values[0].amount, edited_by: user.email.toLowerCase(), edited_at: new Date().toISOString() });
+    }
     if (q.op === "update") { out = list.filter(match); for (const r of out) Object.assign(r, q.values[0]); }
     if (q.op === "upsert") for (const v of q.values) {
       const old = q.keys.length && list.find(r => q.keys.every(k => same(r[k], v[k])));

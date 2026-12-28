@@ -31,6 +31,9 @@ Object.assign(TEXT.en, { period_note: "Period (optional, e.g. 1 July to 1 Novemb
   rcThanks: "Thank you for your generous support for Islamic education.", rcDua: "May Allah accept it and make it a Sadaqah Jariyah for you and your family. Ameen.", rcSign: "Signature of Head / In-charge", rcReceived: "RECEIVED",
   shareReceipt: "Send receipt picture", receiptImage: "Download receipt", periodSql: "To save a period, run update_5.0.sql first, or leave that box empty" });
 
+Object.assign(TEXT.ur, { editAmount: "رقم بدلیں", amountEdits: "رقم میں کی گئی تبدیلیاں", amountBefore: "پہلے", amountAfter: "اب", editedBy: "کس نے بدلی", amountEdited: "رقم بدلی گئی", editSql: "رقم بدلنے کے لیے پہلے update_5.1.sql چلائیں" });
+Object.assign(TEXT.en, { editAmount: "Change amount", amountEdits: "Changes made to amounts", amountBefore: "Before", amountAfter: "After", editedBy: "Changed by", amountEdited: "Amount changed", editSql: "Run update_5.1.sql first to change an amount" });
+
 // Darul Furqan's receipt: building on the left and logo on the right in both languages.
 async function drawSchoolReceipt(d) {
   const R = CONFIG.receipt, S = R[lang], ur = lang === "ur", family = PDF_FONTS[lang];
@@ -264,16 +267,33 @@ async function donationsView(box) {
       return (await client.from("donations").update({ cancelled: true, cancel_reason: values.cancel_reason }).eq("id", d.id)).error;
     }, back);
   }
+  // Only the Head Admin sees what an amount used to be; the donor's receipt carries no mark.
+  const edits = role === "head" && !guest ? await rows("donation_edits", "id").catch(() => []) : [];
+  const editsOf = d => edits.filter(e => String(e.donation_id) === String(d.id));
+  if (view.amend && role === "head") {
+    const d = all.find(r => r.id === view.amend);
+    box.append(card(t("editAmount") + " " + ltr(String(d.receipt_no)), h("p", { textContent: d.donor_name + " — " + money(d.amount) })));
+    return formView(box, [["details", [["amount","number",true]]]], { amount: Number(d.amount) }, async values => {
+      if (!(values.amount > 0)) return { message: "amount" };
+      if (values.amount !== Number(d.amount)) {
+        const { error } = await client.from("donations").update({ amount: values.amount }).eq("id", d.id);
+        if (error) return /cannot be changed/.test(error.message) ? { message: "editSql" } : error;
+      }
+      view.saved = d.id;
+    }, () => go("donations", { month: view.month, saved: view.saved }));
+  }
   const month = view.month == null ? thisMonth() : view.month, fund = view.fund || "";
   const shown = all.filter(d => (!month || d.received_on.startsWith(month)) && (!fund || d.fund === fund));
   const valid = shown.filter(d => !d.cancelled), sum = list => list.reduce((n, d) => n + Number(d.amount), 0);
   const period = month ? monthName(month) : t("allTime");
+  const changed = shown.flatMap(d => editsOf(d).map(e => [ltr(String(d.receipt_no)), d.donor_name, money(e.old_amount), money(e.new_amount), day(e.edited_at), nameOf(e.edited_by)]));
   const report = () => ({
     title: t("donationReport"), subtitle: period + (fund ? " — " + t("fund_" + fund) : ""),
     blocks: [
       { type: "table", columns: [[t("receiptNo"), .8], [t("date"), 1.3], [t("donor_name"), 2.4], [t("fund"), 1.6], [t("method"), 1.1], ...(CONFIG.challan ? [[t("receivedBy"), 1.8]] : []), [t("amount"), 1.5]],
         rows: [...shown].reverse().map(d => [ltr(String(d.receipt_no)), day(d.received_on), d.donor_name, fundName(d) + (d.cancelled ? " (" + t("stampCancelled") + ")" : ""), t(d.method), ...(CONFIG.challan ? [nameOf(d.received_by)] : []), money(d.amount)]) },
-      { type: "totals", items: [...FUNDS.filter(f => valid.some(d => d.fund === f)).map(f => [t("fund_" + f), money(sum(valid.filter(d => d.fund === f)))]), [t("total_sum"), money(sum(valid))]] }
+      { type: "totals", items: [...FUNDS.filter(f => valid.some(d => d.fund === f)).map(f => [t("fund_" + f), money(sum(valid.filter(d => d.fund === f)))]), [t("total_sum"), money(sum(valid))]] },
+      ...(changed.length ? [{ type: "table", title: t("amountEdits"), columns: [[t("receiptNo"), .8], [t("donor_name"), 2.2], [t("amountBefore"), 1.4], [t("amountAfter"), 1.4], [t("date"), 1.3], [t("editedBy"), 1.6]], rows: changed }] : [])
     ]
   });
   const months = [...new Set([thisMonth(), ...all.map(d => d.received_on.slice(0, 7))])].sort().reverse();
@@ -293,6 +313,8 @@ async function donationsView(box) {
     h("div", { className: "line" }, h("b", { textContent: d.donor_name, dir: "auto" }), h("b", { textContent: money(d.amount) })),
     h("small", { textContent: [t("receiptNo") + " " + d.receipt_no, day(d.received_on), fundName(d), nameOf(d.received_by)].join(" · ") }),
     d.cancelled ? h("p", { className: "error", textContent: t("stampCancelled") + ": " + d.cancel_reason }) : null,
-    h("div", { className: "toolbar" }, donorButton(d), shareButton(d), receiptButton(d), role === "head" && !guest && !d.cancelled ? btn(t("cancelReceipt"), "danger", () => go("donations", { cancel: d.id, month, edit: true })) : null)))
+    editsOf(d).map(e => h("small", { className: "error", textContent: [t("amountEdited") + ": " + t("amountBefore") + " " + money(e.old_amount) + "، " + t("amountAfter") + " " + money(e.new_amount), day(e.edited_at), nameOf(e.edited_by)].join(" · ") })),
+    h("div", { className: "toolbar" }, donorButton(d), shareButton(d), receiptButton(d),
+      role === "head" && !guest && !d.cancelled ? btn(t("editAmount"), "outline", () => go("donations", { amend: d.id, month, edit: true })) : null, role === "head" && !guest && !d.cancelled ? btn(t("cancelReceipt"), "danger", () => go("donations", { cancel: d.id, month, edit: true })) : null)))
     : emptyState("fees", t("empty"))));
 }

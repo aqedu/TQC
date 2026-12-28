@@ -132,7 +132,7 @@ function xlsx(sheets, rtl) {
 }
 
 const BACKUP_TABLES = [["allowed_users","email"],["classes","id"],["subjects","id"],["students","id"],["student_contacts","student_id"],["assignments","id"],["attendance","id"],["test_marks","id"],
-  ["class_fees","class_id"],["student_fees","student_id"],["fee_invoices","id"],["fee_payments","id"],["donations","id"],["expenses","id"],["student_comments","id"],["activity_log","id"],["staff_attendance","id"],["staff_holidays","date"],["messages","id"],["staff_salaries","email"],["salary_payments","id"],["student_details","student_id"]];
+  ["class_fees","class_id"],["student_fees","student_id"],["fee_invoices","id"],["fee_payments","id"],["donations","id"],["expenses","id"],["student_comments","id"],["activity_log","id"],["staff_attendance","id"],["staff_holidays","date"],["messages","id"],["staff_salaries","email"],["salary_payments","id"],["student_details","student_id"],["donation_edits","id"]];
 const backupKey = "tqcBackup" + (CONFIG.code === "TQC" ? "" : "-" + CONFIG.code);
 function lastBackup() { try { return Number(localStorage.getItem(backupKey)) || 0; } catch (e) { return 0; } }
 
@@ -147,7 +147,7 @@ function saveFile(blob, name) {
 // Every table, read in full. If any one fails, nothing is saved: half a backup is worse than none.
 async function readAll() {
   if (practiceDirty()) clearPractice();  // a backup holds only what is really saved
-  const lists = await Promise.all(BACKUP_TABLES.map(([name, key]) => /^(staff_|messages|salary_|student_details)/.test(name) ? rows(name, key).catch(() => []) : rows(name, key)));  // absent until update_4.4.sql
+  const lists = await Promise.all(BACKUP_TABLES.map(([name, key]) => /^(staff_|messages|salary_|student_details|donation_edits)/.test(name) ? rows(name, key).catch(() => []) : rows(name, key)));  // absent until update_4.4.sql
   return Object.fromEntries(BACKUP_TABLES.map(([name], i) => [name, lists[i]]));
 }
 

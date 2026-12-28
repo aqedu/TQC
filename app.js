@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.47.0";
+const APP_VERSION = "2.48.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -609,7 +609,7 @@ function formView(box, sections, row, onSave, onCancel) {
     const failed = await onSave(values);
     if (failed) {
       save.disabled = false;
-      error.textContent = t({ missing: "fillStars", balance: "overPaid", amount: "badAmount", none: "noneToIssue", reason: "needReason", accountNeeded: "accountNeeded", paidToNeeded: "paidToNeeded", badMarks: "badMarks", failGrade: "failGrade", periodSql: "periodSql" }[failed.message] || (/active head/.test(failed.message) ? "lastHead" : "saveError"));
+      error.textContent = t({ missing: "fillStars", balance: "overPaid", amount: "badAmount", none: "noneToIssue", reason: "needReason", accountNeeded: "accountNeeded", paidToNeeded: "paidToNeeded", badMarks: "badMarks", failGrade: "failGrade", periodSql: "periodSql", editSql: "editSql" }[failed.message] || (/active head/.test(failed.message) ? "lastHead" : "saveError"));
     } else { toast(t("saved")); onCancel(); }
   };
   box.append(form);

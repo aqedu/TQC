@@ -132,7 +132,7 @@ VIEWS.staffday = staffDayView;
 // Each part of the report can also be taken on its own.
 const REPORT_PARTS = {
   students: ["r_students", "r_new", "r_left"], att: ["r_att", "r_absentees"], exams: ["r_exams", "r_top"],
-  staff: ["r_staff", "r_changes", "r_holidays", "r_times"], work: ["r_work"], fees: ["r_fees", "r_unpaid", "r_received"], money: ["r_donations", "r_expenses", "totals"]
+  staff: ["r_staff", "r_changes", "r_holidays", "r_times"], work: ["r_work"], fees: ["r_fees", "r_unpaid", "r_received"], money: ["r_donations", "r_edits", "r_expenses", "totals"]
 };
 const reportKey = "tqcMonthly" + (CONFIG.code === "TQC" ? "" : "-" + CONFIG.code);
 const lastMonth = () => { const [y, m] = thisMonth().split("-").map(Number); return m === 1 ? (y - 1) + "-12" : y + "-" + pad2(m - 1); };
@@ -229,6 +229,10 @@ async function monthlyDoc(month, part = "") {
   const gifts = donations.filter(d => !d.cancelled && inMonth(d.received_on)), spent = expenses.filter(e => !e.cancelled && inMonth(e.spent_on));
   const grouped = (list, key) => [...new Set(list.map(r => r[key]))].map(k => [k, money(sum(list.filter(r => r[key] === k)))]);
   blocks.push(table("r_donations", [[t("fund"), 3], [t("amount"), 2]], grouped(gifts, "fund").map(([k, v]) => [t("fund_" + k), v])));
+  const edits = await rows("donation_edits", "id").catch(() => []), giftById = Object.fromEntries(gifts.map(d => [String(d.id), d]));
+  const corrections = edits.filter(e => giftById[String(e.donation_id)]);
+  if (corrections.length) blocks.push({ type: "table", key: "r_edits", title: t("amountEdits"), columns: [[t("receiptNo"), .8], [t("donor_name"), 2.4], [t("amountBefore"), 1.4], [t("amountAfter"), 1.4], [t("editedBy"), 1.6]],
+    rows: corrections.map(e => { const d = giftById[String(e.donation_id)]; return [ltr(String(d.receipt_no)), d.donor_name, money(e.old_amount), money(e.new_amount), nameOf(e.edited_by)]; }) });
   blocks.push(table("r_expenses", [[t("category"), 3], [t("amount"), 2]], grouped(spent, "category").map(([k, v]) => [t("cat_" + k), v])));
   const income = sum(received) + sum(gifts);
   blocks.push({ type: "totals", key: "totals", items: [[t("r_income"), money(income)], [t("r_spent"), money(sum(spent))], [t("r_left2"), money(income - sum(spent))]] });
