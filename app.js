@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.53.0";
+const APP_VERSION = "2.54.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -223,8 +223,12 @@ function quickChosen() {
   try { const list = JSON.parse(localStorage.getItem(quickKey())); if (Array.isArray(list)) return list.filter(k => QUICK_ROLES[role].includes(k)).slice(0, 4); } catch (e) {}
   return QUICK_ROLES[role].slice(0, 4);
 }
+// The rings turn three times when the app opens, then rest. A redraw in that time carries on where it was.
+let quickFirst = 0;
 function quickButtons() {
-  return h("div", { className: "quick" },
+  quickFirst = quickFirst || Date.now();
+  const since = (Date.now() - quickFirst) / 1000;
+  return h("div", { className: "quick" + (since < 4.8 ? " spin" : ""), style: "--since:-" + since.toFixed(2) + "s" },
     h("div", { className: "quickHead" }, h("span", { textContent: t("qkTitle") }), h("button", { type: "button", className: "quickChange", textContent: t("qkChange"), onclick: quickChooser })),
     h("div", { className: "quickRow" }, ...quickChosen().map(k => h("button", { type: "button", className: "quickItem", onclick: QUICK[k][2] },
       quickIcon(k), h("span", { textContent: t("qk_" + k) })))));
