@@ -26,10 +26,10 @@ const fundName = d => d.fund === "other" && d.purpose ? d.purpose : t("fund_" + 
 
 Object.assign(TEXT.ur, { period_note: "مدت (اختیاری، مثلاً 1 جولائی تا 1 نومبر)", rcDate: "تاریخِ وصولی", rcMonthly: "ماہانہ تعاون", rcAmount: "وصول شدہ رقم", rcDonor: "خصوصی معاون", rcPhone: "فون نمبر", rcContact: "رابطہ",
   rcThanks: "دینی تعلیم کے لیے آپ کے فراخدلانہ تعاون کا شکریہ۔", rcDua: "اللہ تعالیٰ اسے قبول فرمائے اور آپ اور آپ کے اہلِ خانہ کے لیے صدقۂ جاریہ بنائے۔ آمین", rcSign: "دستخط ذمہ دار و مہتمم", rcReceived: "وصول شدہ",
-  shareReceipt: "رسید PDF بھیجیں", periodSql: "مدت محفوظ کرنے کے لیے پہلے update_5.0.sql چلائیں، یا یہ خانہ خالی چھوڑیں" });
+  shareReceipt: "رسید کی تصویر بھیجیں", receiptImage: "رسید ڈاؤن لوڈ", periodSql: "مدت محفوظ کرنے کے لیے پہلے update_5.0.sql چلائیں، یا یہ خانہ خالی چھوڑیں" });
 Object.assign(TEXT.en, { period_note: "Period (optional, e.g. 1 July to 1 November)", rcDate: "Date of Receipt", rcMonthly: "MONTHLY CONTRIBUTION", rcAmount: "Amount Received", rcDonor: "Special Contributor", rcPhone: "Phone Number", rcContact: "Contact",
   rcThanks: "Thank you for your generous support for Islamic education.", rcDua: "May Allah accept it and make it a Sadaqah Jariyah for you and your family. Ameen.", rcSign: "Signature of Head / In-charge", rcReceived: "RECEIVED",
-  shareReceipt: "Send receipt PDF", periodSql: "To save a period, run update_5.0.sql first, or leave that box empty" });
+  shareReceipt: "Send receipt picture", receiptImage: "Download receipt", periodSql: "To save a period, run update_5.0.sql first, or leave that box empty" });
 
 // Darul Furqan's receipt: building on the left and logo on the right in both languages.
 async function drawSchoolReceipt(d) {
@@ -188,26 +188,35 @@ async function drawReceipt(d) {
   return canvas;
 }
 
+// A school with its own receipt design hands it out as a picture; the others as a PDF.
+const receiptName = d => (CONFIG.code + " receipt " + d.receipt_no + " " + d.donor_name).replace(/[\\/:*?"<>|#&']+/g, " ").trim().replace(/\s+/g, "-") + ".jpg";
+const receiptImage = async d => { const canvas = await drawReceipt(d); return new Promise((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new Error("image")), "image/jpeg", 0.92)); };
+function saveImage(blob, d) {
+  const a = h("a", { href: URL.createObjectURL(blob), download: receiptName(d) });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
 async function downloadReceipt(d) {
   toast(t("preparing"));
+  if (CONFIG.receipt) return saveImage(await receiptImage(d), d);
   saveBlob(toPdf({ pages: [await drawReceipt(d)], landscape: true }), "receipt " + d.receipt_no + " " + d.donor_name);
 }
-// The PDF itself, through the phone's share sheet (WhatsApp cannot take a file straight to a number).
+// The picture, through the phone's share sheet (a web app cannot put a file straight into a number's chat).
 const shareButton = d => !CONFIG.receipt || d.cancelled ? null : btn(t("shareReceipt"), "primary", async e => {
   const b = e.currentTarget; b.disabled = true;
   try {
     toast(t("preparing"));
-    const blob = toPdf({ pages: [await drawReceipt(d)], landscape: true });
-    const file = new File([blob], CONFIG.code.replace(/\s+/g, "-") + "-receipt-" + d.receipt_no + ".pdf", { type: "application/pdf" });
+    const blob = await receiptImage(d), file = new File([blob], receiptName(d), { type: "image/jpeg" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file] }); return; }
       catch (err) { if (err.name === "AbortError") return; }
     }
-    saveBlob(blob, "receipt " + d.receipt_no + " " + d.donor_name);
+    saveImage(blob, d);
   } catch (err) { toast(t("pdfError")); }
   finally { b.disabled = false; }
 }, "download");
-const receiptButton = (d, label = "receiptPdf", kind = "outline") => btn(t(label), kind, async e => {
+const receiptButton = (d, label = "receiptPdf", kind = "outline") => btn(t(CONFIG.receipt ? "receiptImage" : label), kind, async e => {
   const b = e.currentTarget; b.disabled = true;
   try { await downloadReceipt(d); } finally { b.disabled = false; }
 }, "download");
