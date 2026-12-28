@@ -88,7 +88,7 @@ function practiceData(mine) {
 
 const PRACTICE_ROLES = ["head", "teacher", "admission_officer", "accountant"];
 function practiceRole(next) {
-  role = next; view = { page: "home" };
+  role = next; view = { page: "home" }; trail = [];
   render(); paintPractice(); go("home");
 }
 

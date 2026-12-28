@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.54.0";
+const APP_VERSION = "2.55.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -52,6 +52,7 @@ const PER_PAGE = 25;
 
 // Line icons, drawn as SVG paths.
 const ICONS = {
+  back:"M19 12H5M11 6l-6 6 6 6",
   home:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   students:"M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c1-4 4-5 7-5s6 1 7 5M16 4a3.5 3.5 0 0 1 0 7M18 15c2 1 3.5 2 4 5",
   teachers:"M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5M22 9v6",
@@ -249,7 +250,38 @@ function quickChooser() {
   document.body.append(shade);
 }
 
-function go(page, more = {}) { view = { page, ...more }; menu(false); drawNav(); draw(true); window.scrollTo(0, 0); }
+// Where the person has been, so that the arrow and the phone's back button go one step back.
+let trail = [], backArmed = false;
+const viewKey = v => JSON.stringify([v.page, v.id, !!v.edit, !!v.add, !!v.collect, v.pupil, v.issue, v.standing, v.amend, v.cancel, v.times, v.promote, v.pay, v.to, v.email]);
+function remember(next) {
+  const at = trail.findIndex(v => viewKey(v) === viewKey(next));
+  if (at >= 0) trail.length = at;
+  // A form that has been left is not a place to go back to.
+  else if (viewKey(view) !== viewKey(next) && !(view.edit || view.add || view.amend || view.cancel || view.done)) trail.push(view);
+  if (next.page === "home") trail = [];
+}
+function goBack() {
+  view = trail.pop() || { page: "home" };
+  delete view.saved;
+  menu(false); drawNav(); draw(true); window.scrollTo(0, 0);
+}
+// The phone's back button leaves a web app unless there is a step of its own to go back to.
+function armBack() { if (!backArmed && role) { history.pushState({ tqc: 1 }, ""); backArmed = true; } }
+document.addEventListener("click", armBack, true);
+window.addEventListener("popstate", () => {
+  backArmed = false;
+  if (!role) return;
+  const sheet = document.querySelector(".quickShade");
+  if (sheet) sheet.remove();
+  else if ($("app").classList.contains("open")) menu(false);
+  else if (view.page !== "home") goBack();
+  else { toast(t("pressAgain")); setTimeout(armBack, 2500); return; }
+  armBack();
+});
+Object.assign(TEXT.ur, { goBack: "واپس", pressAgain: "بند کرنے کے لیے دوبارہ دبائیں" });
+Object.assign(TEXT.en, { goBack: "Back", pressAgain: "Press back again to close" });
+
+function go(page, more = {}) { const next = { page, ...more }; remember(next); view = next; menu(false); drawNav(); draw(true); window.scrollTo(0, 0); }
 
 function menu(open) {
   $("app").classList.toggle("open", open);
@@ -270,6 +302,8 @@ function drawNav() {
   const main = ["home", ...(role === "head" ? ["students","attendance","fees"] : PAGES[role].filter(p => p !== "settings").slice(0, 3))];
   $("tabs").replaceChildren(...main.map(p => item(p, "tab")), tag(h("button", { type: "button", className: "tab", onclick: () => menu(true) }, icon("more"), h("span", { textContent: t("more") })), "more"));
   $("pageTitle").textContent = pageTitle();
+  $("backBtn").hidden = view.page === "home";
+  $("backBtn").setAttribute("aria-label", t("goBack"));
   paintUnread();
 }
 
@@ -894,7 +928,7 @@ function loadScript(src) {
 function toLogin(key = "") {
   lockClose(); unlocked = false;
   if (!key) keep("tqcOffline");
-  user = null; role = null; guest = false; msgKey = key; fullName = ""; view = { page: "home" };
+  user = null; role = null; guest = false; msgKey = key; fullName = ""; view = { page: "home" }; trail = [];
   if (channel) { client.removeChannel(channel); channel = null; }
   $("view").replaceChildren();
   showPractice(false);
@@ -953,6 +987,8 @@ document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => {
   if (screen === "offwork") { setLang(b.dataset.lang, false); drawOffline(); } else { setLang(b.dataset.lang); draw(); }
 });
 $("menuBtn").append(icon("menu"));
+$("backBtn").append(icon("back"));
+$("backBtn").onclick = goBack;
 $("menuBtn").onclick = () => menu(!$("app").classList.contains("open"));
 $("scrim").onclick = () => menu(false);
 document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });

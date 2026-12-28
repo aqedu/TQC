@@ -323,3 +323,9 @@ textarea.scriptCode{display:block;height:130px;white-space:pre;font:12px/1.5 mon
 .quickSheet input { width: 22px; height: 22px; min-height: 0; accent-color: #0f5a45; flex: none; }
 .quickSheet button { margin-top: 12px; }
 [dir="ltr"] .quickItem > span { font-size: 14px; }
+
+/* One step back */
+#backBtn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #fff; color: #1d1d1d; box-shadow: 0 5px 14px #6b564326; cursor: pointer; }
+#backBtn[hidden] { display: none; }
+#backBtn svg { width: 22px; height: 22px; }
+[dir="rtl"] #backBtn svg { transform: scaleX(-1); }
