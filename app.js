@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.57.0";
+const APP_VERSION = "2.58.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -53,6 +53,9 @@ const PER_PAGE = 25;
 // Line icons, drawn as SVG paths.
 const ICONS = {
   back:"M19 12H5M11 6l-6 6 6 6",
+  eye:"M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6z",
+  eyeOff:"M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM4 4l16 16",
+  chat:"M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5 4.7 15.6A8.5 8.5 0 1 1 21 11.5z",
   home:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   students:"M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c1-4 4-5 7-5s6 1 7 5M16 4a3.5 3.5 0 0 1 0 7M18 15c2 1 3.5 2 4 5",
   teachers:"M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5M22 9v6",

@@ -206,7 +206,12 @@ function backupCard() {
       try { saveFile(toPdf(await drawPages({ ...monthDoc(await readAll(), month), sample: guest })), monthReportName(month) + ".pdf"); toast(t("downloaded")); }
       catch (err) { toast(t("pdfError")); }
       finally { b.disabled = false; }
-    }, "download")),
+    }, "download"), btn(t("mbWa"), "outline", async e => {
+      const b = e.currentTarget, month = today().slice(0, 7); b.disabled = true; toast(t("preparing"));
+      try { offerShare(new File([toPdf(await drawPages({ ...monthDoc(await readAll(), month), sample: guest }))], monthReportName(month) + ".pdf", { type: "application/pdf" })); }
+      catch (err) { toast(t("pdfError")); }
+      finally { b.disabled = false; }
+    }, "chat")),
     ...(practice.on ? [h("div", { className: "toolbar" }, btn(t("mbTry"), "primary", () => monthCheck(true)))] : []));
 }
 // The dashboard reminds the Head Admin when a week has passed.
@@ -282,6 +287,18 @@ function monthCharts(spent, sum, got, given, out) {
 Object.assign(TEXT.ur, { mbWhere: "خرچ کہاں ہوا؟", mbInOut: "آمدن اور خرچ", mbMost: "سب سے زیادہ", mbLeast: "سب سے کم" });
 Object.assign(TEXT.en, { mbWhere: "Where was money spent?", mbInOut: "Income and spending", mbMost: "most", mbLeast: "least" });
 
+// Making the report takes a while and a phone only shares right after a tap, so the ready file gets its own button.
+function offerShare(pdf) {
+  if (!(navigator.canShare && navigator.canShare({ files: [pdf] }))) return saveFile(pdf, pdf.name);
+  const d = h("dialog", {}, h("h3", { textContent: t("mbReport") }), h("p", { textContent: t("mbWaHow") }),
+    h("div", { className: "actions" }, btn(t("mbWa"), "primary", async () => {
+      try { await navigator.share({ files: [pdf], title: pdf.name }); } catch (e) { if (e.name !== "AbortError") saveFile(pdf, pdf.name); }
+      d.close();
+    }, "chat"), btn(t("back"), "outline", () => d.close())));
+  d.onclose = () => d.remove();
+  document.body.append(d);
+  d.showModal();
+}
 // What still needs doing, worked out from the records: ticked when there is nothing left, with the number when there is.
 function monthChecks(d, month, active, owing) {
   const have = (list, key) => new Set(list.map(x => x[key]));
@@ -346,7 +363,7 @@ async function monthCheck(preview = false) {
   const canMail = !!(navigator.canShare && navigator.canShare({ files: [pdf, file] }));
   if (!canMail) state.sent = true;             // this browser cannot attach a file: the download is enough
   let failed = false, finished = false;
-  const must = () => state.later >= MONTH_LATER && !failed;
+  const must = () => (state.later >= MONTH_LATER || state.tapped) && !failed;
   const d = h("dialog", {});
   const finish = () => { finished = true; monthBusy = false; d.close(); d.remove(); };
   const paint = () => {
@@ -358,15 +375,24 @@ async function monthCheck(preview = false) {
       ...(canMail && !state.sent ? [h("p", {}, h("small", { textContent: t("mbHow") }))] : []),
       h("div", { className: "actions" },
         btn((state.saved ? "✓ " : "") + t("mbDown"), state.saved ? "outline" : "primary", () => {
+          state.tapped = true;
           saveFile(pdf, pdf.name);
           if (!preview) try { localStorage.setItem(backupKey, Date.now()); } catch (e) {}
           state.saved = true; paint();
         }, "download"),
         ...(canMail ? [btn((state.sent ? "✓ " : "") + t("mbMail"), state.sent ? "outline" : "primary", async () => {
+          state.tapped = true;
           try { await navigator.share({ files: [pdf, file], title: pdf.name }); state.sent = true; }
           catch (e) { if (e.name !== "AbortError") { failed = true; toast(t("mbFail")); } }
           paint();
-        })] : []),
+        }),
+        // WhatsApp gets the report only, never the data file with every record in it.
+        btn((state.whatsapp ? "✓ " : "") + t("mbWa"), "outline", async () => {
+          state.tapped = true;
+          try { await navigator.share({ files: [pdf], title: pdf.name }); state.whatsapp = true; }
+          catch (e) { if (e.name !== "AbortError") { failed = true; toast(t("mbShareFail")); } }
+          paint();
+        }, "chat")] : []),
         ...(must() ? [] : [btn(t("mbLater"), "outline", () => { state.later++; state.laterAt = Date.now(); keep(); finish(); })]),
         ...(preview ? [btn(t("mbClose"), "outline", () => finish())] : [])));
   };
@@ -379,3 +405,5 @@ async function monthCheck(preview = false) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) monthCheck(); });
 Object.assign(TEXT.ur, { mbTry: "مہینے والا پیغام دیکھیں (نمونہ)", mbClose: "نمونہ بند کریں" });
 Object.assign(TEXT.en, { mbTry: "Try the month-end message (sample)", mbClose: "Close sample" });
+Object.assign(TEXT.ur, { mbWa: "واٹس ایپ پر بھیجیں", mbWaHow: "رپورٹ تیار ہے۔ بٹن دبائیں، واٹس ایپ چنیں، پھر جس کو بھیجنی ہو۔", mbShareFail: "شیئر نہیں کھل سکا۔ دوبارہ کوشش کریں۔" });
+Object.assign(TEXT.en, { mbWa: "Send on WhatsApp", mbWaHow: "The report is ready. Tap the button, choose WhatsApp, then who to send it to.", mbShareFail: "Sharing could not be opened. Please try again." });

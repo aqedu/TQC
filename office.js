@@ -130,10 +130,10 @@ async function moneyInHand() {
         h("button", { type: "button", className: "inHandMain", onclick: () => go("expenses") },
           h("span", { textContent: t("inHand") }), h("b", { textContent: hidden ? "PKR ••••••" : money(left), dir: "ltr" }),
           ...(hidden ? [] : [h("small", { textContent: t("received") + ": " + money(got) + "  •  " + t("totalSpent") + ": " + money(out) })])),
-        h("button", { type: "button", className: "inHandEye", textContent: (hidden ? "👁 " : "🙈 ") + t(hidden ? "showMoney" : "hideMoney"), onclick: () => {
+        h("button", { type: "button", className: "inHandEye", ariaLabel: t(hidden ? "showMoney" : "hideMoney"), title: t(hidden ? "showMoney" : "hideMoney"), onclick: () => {
           try { localStorage.setItem(HIDE_MONEY, hidden ? "0" : "1"); } catch (e) {}
           paint();
-        } }));
+        } }, icon(hidden ? "eyeOff" : "eye")));
     };
     paint();
     return box;
