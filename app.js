@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.51.0";
+const APP_VERSION = "2.52.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -185,6 +185,61 @@ async function lookups() {
   return x;
 }
 
+// Shortcuts on the dashboard: up to four, chosen on this phone from what the role may do.
+Object.assign(TEXT.ur, { qkTitle: "فوری بٹن", qkChange: "✏️ بدلیں", qkPick: "اپنے بٹن چنیں (زیادہ سے زیادہ 4)", qkFull: "زیادہ سے زیادہ 4 بٹن۔ پہلے کوئی ایک ہٹائیں۔", qkSave: "محفوظ کریں",
+  qk_receipt: "رسید", qk_expense: "خرچہ", qk_fee: "فیس", qk_attendance: "حاضری", qk_admission: "نیا داخلہ", qk_certificate: "سرٹیفکیٹ", qk_exam: "امتحانی پرچہ", qk_report: "رپورٹ", qk_salary: "تنخواہ", qk_marks: "نمبر", qk_comments: "کمنٹ", qk_students: "طلبہ", qk_results: "رزلٹ", qk_message: "پیغام", qkStudent: "طالب علم چنیں، پھر سرٹیفکیٹ بنائیں" });
+Object.assign(TEXT.en, { qkTitle: "Quick buttons", qkChange: "✏️ Change", qkPick: "Choose your buttons (up to 4)", qkFull: "Up to 4 buttons. Remove one first.", qkSave: "Save",
+  qk_receipt: "Receipt", qk_expense: "Expense", qk_fee: "Fee", qk_attendance: "Attendance", qk_admission: "Admission", qk_certificate: "Certificate", qk_exam: "Exam paper", qk_report: "Report", qk_salary: "Salary", qk_marks: "Marks", qk_comments: "Comments", qk_students: "Students", qk_results: "Results", qk_message: "Messages", qkStudent: "Choose a student, then make the certificate" });
+const QUICK = {
+  receipt: ["🧾", () => go("donations", { add: true, edit: true })],
+  expense: ["💸", () => go("expenses", { add: true, edit: true })],
+  fee: ["💰", () => go("fees", { collect: true })],
+  attendance: ["✅", () => go("attendance")],
+  admission: ["🎓", () => go("students", { edit: {} })],
+  certificate: ["📜", () => { go("students"); toast(t("qkStudent")); }],
+  exam: ["📝", () => go("exam")],
+  report: ["📊", () => go("reports")],
+  salary: ["💵", () => go("salary")],
+  marks: ["🔢", () => go("marks")],
+  comments: ["💬", () => go("comments")],
+  students: ["👥", () => go("students")],
+  results: ["🏆", () => go("results")],
+  message: ["✉️", () => go("messages")]
+};
+// The first four are what a new phone shows.
+const QUICK_ROLES = {
+  head: ["receipt", "expense", "fee", "attendance", "admission", "certificate", "exam", "report", "salary", "students", "message"],
+  accountant: ["receipt", "expense", "fee", "salary", "students", "message"],
+  teacher: ["attendance", "marks", "exam", "comments", "students", "message"],
+  admission_officer: ["admission", "students", "results", "message"]
+};
+const quickKey = () => "tqcQuick:" + (user ? user.email : "");
+function quickChosen() {
+  try { const list = JSON.parse(localStorage.getItem(quickKey())); if (Array.isArray(list)) return list.filter(k => QUICK_ROLES[role].includes(k)).slice(0, 4); } catch (e) {}
+  return QUICK_ROLES[role].slice(0, 4);
+}
+function quickButtons() {
+  return h("div", { className: "quick" },
+    h("div", { className: "quickHead" }, h("span", { textContent: t("qkTitle") }), h("button", { type: "button", className: "quickChange", textContent: t("qkChange"), onclick: quickChooser })),
+    h("div", { className: "quickRow" }, ...quickChosen().map(k => h("button", { type: "button", className: "quickItem", onclick: QUICK[k][1] },
+      h("i", { textContent: QUICK[k][0] }), h("span", { textContent: t("qk_" + k) })))));
+}
+function quickChooser() {
+  const inputs = QUICK_ROLES[role].map(k => {
+    const box = h("input", { type: "checkbox", value: k, checked: quickChosen().includes(k) });
+    box.addEventListener("change", () => { if (inputs.filter(i => i.checked).length > 4) { box.checked = false; toast(t("qkFull")); } });
+    return box;
+  });
+  const shade = h("div", { className: "quickShade", onclick: e => { if (e.target === shade) shade.remove(); } });
+  shade.append(h("div", { className: "quickSheet" }, h("b", { textContent: t("qkPick") }),
+    ...inputs.map(i => h("label", {}, h("span", { textContent: QUICK[i.value][0] + "  " + t("qk_" + i.value) }), i)),
+    btn(t("qkSave"), "primary wide", () => {
+      try { localStorage.setItem(quickKey(), JSON.stringify(inputs.filter(i => i.checked).map(i => i.value))); } catch (e) {}
+      shade.remove(); draw();
+    })));
+  document.body.append(shade);
+}
+
 function go(page, more = {}) { view = { page, ...more }; menu(false); drawNav(); draw(true); window.scrollTo(0, 0); }
 
 function menu(open) {
@@ -276,6 +331,7 @@ const VIEWS = {
     box.append(h("div", { className: "banner" }, h("h2", { textContent: t("salam") + (lang === "ur" ? "، " : ", ") + $("who").textContent }),
       h("p", { textContent: t(role) + "  •  " + new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) }),
       guest ? null : h("p", {}, h("bdi", { textContent: user.email }))));
+    if (QUICK_ROLES[role] && !guest) box.append(quickButtons());
     const late = offlineNotice();
     if (late) box.append(late);
     const notice = await messageNotice();
