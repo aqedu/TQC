@@ -319,8 +319,8 @@ function donorButton(d) {
     "*" + (CONFIG.receiptName || SCHOOL[lang].name) + " — " + t("donationSlip") + "*", t("waHello"), "",
     line(t("receiptNo"), ltr(String(d.receipt_no))), line(t("date"), day(d.received_on)), line(t("donor_name"), d.donor_name),
     "*" + t("received") + ": PKR " + Number(d.amount).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "*",
-    line(t("sumOf"), amountWords(d.amount, lang === "ur")), line(t("fund"), fundName(d)), line(t("purpose"), d.fund === "other" ? "" : d.purpose),
-    line(t("payBy"), [t(d.method), d.account, d.ref_no && ltr(d.ref_no)].filter(Boolean).join(" — ")),
+    line(t("sumOf"), amountWords(d.amount, lang === "ur")), ...(CONFIG.receipt ? [] : [line(t("fund"), fundName(d)), line(t("purpose"), d.fund === "other" ? "" : d.purpose),
+    line(t("payBy"), [t(d.method), d.account, d.ref_no && ltr(d.ref_no)].filter(Boolean).join(" — "))]),
     line(t("receivedBy"), nameOf(d.received_by)), "", t("waDonationThanks")
   ].filter(v => v !== null).join("\n");
   return h("a", { className: "wa", target: "_blank", rel: "noopener", textContent: t("sendDonor"),
@@ -397,7 +397,7 @@ async function donationsView(box) {
     h("div", { className: "line" }, h("span", { textContent: t("total_sum") }), h("b", { textContent: money(sum(valid)) }))));
   box.append(card(null, shown.length ? shown.map(d => h("div", { className: "donation" },
     h("div", { className: "line" }, h("b", { textContent: d.donor_name, dir: "auto" }), h("b", { textContent: money(d.amount) })),
-    h("small", { textContent: [t("receiptNo") + " " + d.receipt_no, day(d.received_on), fundName(d), nameOf(d.received_by)].join(" · ") }),
+    h("small", { textContent: [t("receiptNo") + " " + d.receipt_no, day(d.received_on), fundName(d), [t(d.method), d.account, d.ref_no && ltr(d.ref_no)].filter(Boolean).join(" — "), nameOf(d.received_by)].join(" · ") }),
     d.cancelled ? h("p", { className: "error", textContent: t("stampCancelled") + ": " + d.cancel_reason }) : null,
     editsOf(d).map(e => h("small", { className: "error", textContent: [t("amountEdited") + ": " + t("amountBefore") + " " + money(e.old_amount) + "، " + t("amountAfter") + " " + money(e.new_amount), day(e.edited_at), nameOf(e.edited_by)].join(" · ") })),
     h("div", { className: "toolbar" }, donorButton(d), shareButton(d), receiptButton(d),
