@@ -3,7 +3,8 @@
 The folder keeps its own config.js, logo, icons and manifest; all code is shared from the root."""
 import json, pathlib, re, shutil
 root = pathlib.Path(__file__).resolve().parent.parent
-OWN = ("config.js", "logo.png", "icon-192.png", "icon-512.png", "manifest.json")
+OWN = ("config.js", "logo.png", "icon-192.png", "icon-512.png", "manifest.json",
+       "splash-top.jpg", "splash-mid.jpg", "splash-bottom.jpg", "splash-name.png", "splash-bar.png", "splash-loading.png")
 for school in ("furqan",):
     d = root / school
     colors = dict(re.findall(r'(navy|brand|accent): "(#[0-9a-f]{6})"', (d / "config.js").read_text(encoding="utf-8")))
