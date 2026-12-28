@@ -339,3 +339,4 @@ html[lang] .inHand small{color:#5d6b7e;font-size:11px}
 html button.inHandEye,html[lang] button.inHandEye,html.cream button.inHandEye{display:grid;place-items:center;flex:none;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;border:1px solid #cfe3d6;background:#fff;color:inherit;box-shadow:none;cursor:pointer}
 .inHandEye .i{width:20px;height:20px}
 .inHand.low{background:#fbefec;border-color:#eccbc3;color:#a23b2a}
+.devices .line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}.devices small{display:block;opacity:.7}

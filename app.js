@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.60.0";
+const APP_VERSION = "2.61.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -557,11 +557,17 @@ const VIEWS = {
       };
       return input;
     };
+    const rowButtons = u => {
+      const editable = canEdit() && (!(u.locked || u.owner) || user && u.email === user.email.toLowerCase());
+      const buttons = [editable && btn(t("edit"), "outline", () => go("users", { edit: u })), editable && deleteButton(u),
+        role === "head" && !guest && !practice.on && !u.owner && btn(t("devPhones"), "outline", () => devicesDialog(u.email, userName(u)))].filter(Boolean);
+      return buttons.length ? h("div", { className: "rowBtns" }, ...buttons) : null;
+    };
     const list = card(null, table([t("users"), t("email"), t("role_field"), t("status"), t("active"), ""], data.map(u => ({
       off: u.active === false,
       cells: [h("div", { className: "who" }, avatar(userName(u)), h("span", {}, h("b", { textContent: userName(u) }), h("small", { textContent: u.email }))),
         h("bdi", { textContent: u.email }), badge(t(u.role), u.role === "head" ? "gold" : u.role === "accountant" ? "navy" : "ok"),
-        statusBadge(u.active), toggle(u), canEdit() && (!(u.locked || u.owner) || user && u.email === user.email.toLowerCase()) ? h("div", { className: "rowBtns" }, btn(t("edit"), "outline", () => go("users", { edit: u })), deleteButton(u)) : null]
+        statusBadge(u.active), toggle(u), rowButtons(u)]
     }))));
     list.classList.add("accounts");
     box.append(list);
@@ -875,7 +881,8 @@ async function userForm(box, teacher) {
 // Logging out from the lock screen must not stop to ask: the lock is already gone by then.
 async function logout(forced) {
   if (forced !== true && !guest && myQueue().length && !await ask(t("logout"), t("offLogout"), t("logout"))) return;
-  if (!guest && client) await client.auth.signOut({ scope: "local" }); toLogin();
+  if (!guest && client) { await releaseDevice(); await client.auth.signOut({ scope: "local" }); }
+  toLogin();
 }
 
 // Redraws every visible string, so switching needs no reload.
@@ -939,6 +946,72 @@ function loadScript(src) {
   });
 }
 
+// This phone's own random number; it is not tied to anything about the person or the handset.
+let madeDeviceId = "";
+function deviceId() {
+  try {
+    let id = localStorage.getItem("tqcDevice");
+    if (!id) localStorage.setItem("tqcDevice", id = madeDeviceId || crypto.randomUUID());
+    return id;
+  } catch (e) { return madeDeviceId = madeDeviceId || crypto.randomUUID(); }
+}
+function deviceLabel() {
+  const ua = navigator.userAgent, find = list => (list.find(([re]) => re.test(ua)) || [, ""])[1];
+  return [find([[/Android/, "Android"], [/iPhone/, "iPhone"], [/iPad/, "iPad"], [/Windows/, "Windows"], [/Macintosh/, "Mac"], [/Linux/, "Linux"]]),
+    find([[/SamsungBrowser/, "Samsung"], [/Edg/, "Edge"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]])].filter(Boolean).join(" · ");
+}
+// "ok", "full", "full_head", "removed" or "notAllowed". Before update_6.0.sql is run there is no limit.
+async function claimDevice() {
+  const { data, error } = await client.rpc("claim_device", { p_device: deviceId(), p_label: deviceLabel() });
+  if (!error) return data;
+  if (error.code === "PGRST202" || error.code === "42883" || /could not find the function/i.test(error.message || "")) return "ok";
+  throw error;
+}
+// Never holds up signing out: without a connection the Head Admin can remove the phone later.
+async function releaseDevice() {
+  try { await Promise.race([client.rpc("release_device", { p_device: deviceId() }), new Promise(done => setTimeout(done, 4000))]); } catch (e) { }
+}
+// The phones an email is signed in on, each with a Remove button.
+async function deviceList(email, removed) {
+  const box = h("div", { className: "devices" });
+  const fill = async () => {
+    const { data, error } = await client.rpc("list_devices", { p_email: email });
+    if (error) return box.replaceChildren(h("p", { textContent: t("dbUpdate") }));
+    box.replaceChildren(...(data.length ? data.map(d => h("div", { className: "line" },
+      h("span", {}, h("bdi", { textContent: d.label || t("devOne") }), h("small", { textContent: (d.this_one ? t("devThis") : t("devLast") + " " + day(d.last_seen.slice(0, 10))) })),
+      d.this_one ? null : btn(t("devRemove"), "outline", async () => {
+        const { data: done, error: failed } = await client.rpc("remove_device", { p_email: email, p_device: d.device_id });
+        if (failed || !done) return toast(t("saveError"));
+        toast(t("saved"));
+        if (removed) removed(); else fill();
+      }))) : [h("p", { textContent: t("devNone") })]));
+  };
+  await fill();
+  return box;
+}
+async function devicesDialog(email, name) {
+  const d = h("dialog", {}, h("h3", { textContent: t("devPhones") + " — " + name }), await deviceList(email),
+    h("div", { className: "actions" }, btn(t("mbClose2"), "outline", () => d.close())));
+  d.onclose = () => d.remove();
+  document.body.append(d);
+  d.showModal();
+}
+// The Head Admin on a fourth phone: remove an old one here, or go back.
+async function deviceFull(email) {
+  toLogin("devFullHead");
+  let done = false;
+  const d = h("dialog", {}, h("h3", { textContent: t("devPhones") }), h("p", { textContent: t("devFullHead") }),
+    await deviceList(email, () => { done = true; d.close(); }),
+    h("div", { className: "actions" }, btn(t("cancel"), "outline", () => d.close())));
+  d.onclose = async () => {
+    d.remove();
+    if (done) return start();
+    await client.auth.signOut({ scope: "local" }); toLogin("devFullHead");
+  };
+  document.body.append(d);
+  d.showModal();
+}
+
 function toLogin(key = "") {
   lockClose(); unlocked = false;
   if (!key) keep("tqcOffline");
@@ -974,6 +1047,10 @@ async function start() {
     if (!session) { toLogin(authError ? "error" : ""); return; }
     const email = session.user.email.toLowerCase();
     showPractice(false);
+    // At most 2 phones per email (Head Admin: 3). The database refuses the rest.
+    const slot = await claimDevice();
+    if (slot === "removed" || slot === "full") { await client.auth.signOut({ scope: "local" }); toLogin(slot === "full" ? "devFull" : "devRemoved"); return; }
+    if (slot === "full_head") { deviceFull(email); return; }
     const { data, error } = await client.from("allowed_users").select("*").eq("email", email).maybeSingle();
     if (error) throw error;
     if (!data || data.active === false || !PAGES[data.role]) {
@@ -1036,6 +1113,10 @@ $("guestBtn").onclick = () => {
 // Re-check when the app comes back to the screen, and every 5 minutes.
 async function recheck() {
   if (screen === "app" || screen === "login") await isCurrent();
+  if (screen !== "app" || guest || !navigator.onLine) return;
+  const slot = await claimDevice().catch(() => "ok");
+  if (slot !== "removed") return;
+  await client.auth.signOut({ scope: "local" }); toLogin("devRemoved");
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) recheck(); });
 setInterval(recheck, 5 * 60 * 1000);

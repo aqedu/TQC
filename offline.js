@@ -26,6 +26,8 @@ async function sendQueue() {
   sending = true;
   let sent = 0;
   try {
+    // A phone without a slot sends nothing: the entries stay here until it has one.
+    if (["removed", "full", "full_head"].includes(await claimDevice().catch(() => "full"))) return;
     for (const q of myQueue()) {
       if (q.practice) { keep("tqcQueue", queue().filter(x => x.id !== q.id)); toast(t("practiceSaved")); continue; }
       const { data, error } = q.type === "class" ? await client.rpc("offline_attendance", { p_class: q.classId, p_date: q.date, p_marks: q.marks })
