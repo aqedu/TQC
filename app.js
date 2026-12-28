@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.59.0";
+const APP_VERSION = "2.60.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -590,6 +590,7 @@ const VIEWS = {
         btn(t("shareApp"), "primary", shareApp), btn(t("logout"), "outline", logout)),
       card(t("updateCenter"), h("div", { className: "state" }, icon("refresh"), h("b", { textContent: t("version") + " " + APP_VERSION }),
         btn(t("checkUpdate"), "primary", async () => { if (await isCurrent()) toast(t("upToDate")); })))));
+    if (role === "head") box.append(card(t("padTitle"), h("p", { textContent: t("padText") }), btn(t("padGet"), "primary", downloadPad, "download")));
     const lock = lockCard();
     if (lock) box.append(lock);
     const monthly = monthlyCard();
@@ -610,6 +611,15 @@ function deleteButton(u) {
     toast(t(error ? (/active head/.test(error.message) ? "lastHead" : "dbUpdate") : data.length ? "deleted" : "dbUpdate"));
     draw();
   });
+}
+
+// The blank letter pad is a ready-made file in each school's folder.
+async function downloadPad() {
+  try {
+    const res = await fetch("pad.pdf?v=" + APP_VERSION);
+    if (!res.ok) throw new Error(res.status);
+    saveBlob(await res.blob(), t("padTitle"));
+  } catch (e) { toast(t("padFail")); }
 }
 
 async function shareApp() {
