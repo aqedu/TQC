@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.61.0";
+const APP_VERSION = "2.62.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -596,6 +596,9 @@ const VIEWS = {
         btn(t("shareApp"), "primary", shareApp), btn(t("logout"), "outline", logout)),
       card(t("updateCenter"), h("div", { className: "state" }, icon("refresh"), h("b", { textContent: t("version") + " " + APP_VERSION }),
         btn(t("checkUpdate"), "primary", async () => { if (await isCurrent()) toast(t("upToDate")); })))));
+    // Everyone sees which email this is and which phones it is signed in on.
+    if (!guest) box.append(card(t("devMine"), h("div", { className: "line" }, h("span", { textContent: t("email") }), h("bdi", { textContent: user.email })),
+      h("p", {}, h("small", { textContent: t(role === "head" ? "devLimitHead" : "devLimit") })), await deviceList(user.email.toLowerCase())));
     if (role === "head") box.append(card(t("padTitle"), h("p", { textContent: t("padText") }), btn(t("padGet"), "primary", downloadPad, "download")));
     const lock = lockCard();
     if (lock) box.append(lock);
