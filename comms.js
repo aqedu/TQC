@@ -152,6 +152,7 @@ async function salaryView(box) {
     const pay = btn(t("paySalary"), "primary", async () => {
       if (!(net() > 0) || [bonus, deduction, advance].some(x => Number(x.value) < 0)) return error.textContent = t("nothingToPay");
       if (method !== "cash" && !account.value.trim()) return error.textContent = t("accountNeeded");
+      if (fund === "other" && !note.value.trim()) return error.textContent = t("otherNeeded");
       if (!await ask(t("paySalary"), nameFor(email) + " — " + money(net()) + ". " + t("payConfirm"), t("paySalary"))) return;
       pay.disabled = true;
       const { error: failed } = await client.from("salary_payments").insert({ email, month: month + "-01", base, bonus: Number(bonus.value) || 0, deduction: Number(deduction.value) || 0,

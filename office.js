@@ -94,6 +94,94 @@ async function reportsView(box) {
 }
 
 // ---------- Expenses ----------
+// ---------- Photo of a bill on an expense (update_6.1.sql). Always optional. ----------
+// The photo is made small on the phone: long side 1280px, about 150 KB, still readable.
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    let blob;
+    for (const [side, quality] of [[1280, .62], [1280, .5], [1280, .4], [1100, .4], [1000, .38]]) {
+      const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = h("canvas", { width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale) });
+      const g = canvas.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", quality));
+      if (blob.size <= 150000) break;
+    }
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+const asDataUrl = blob => new Promise(done => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(blob); });
+// null until update_6.1.sql has run: the bill buttons then stay hidden.
+async function billRows() {
+  if (guest) return null;
+  if (practice.on) return practice.tables.expense_bills = practice.tables.expense_bills || [];
+  try { return await rows("expense_bills", "expense_id"); } catch (e) { return null; }
+}
+// Developer practice keeps the picture in the phone's memory only; nothing is sent.
+async function storeBill(expenseId, blob) {
+  let path;
+  if (practice.on) path = await asDataUrl(blob);
+  else {
+    path = expenseId + "-" + Date.now() + ".jpg";
+    const { error } = await client.storage.from("bills").upload(path, blob, { contentType: "image/jpeg" });
+    if (error) return error;
+  }
+  return (await client.from("expense_bills").upsert([{ expense_id: expenseId, path }], { onConflict: "expense_id" })).error;
+}
+// A button that opens the camera or gallery and shows the small copy that will be kept.
+function billPicker(picked) {
+  const preview = h("div", { className: "billPreview" });
+  const input = h("input", { type: "file", accept: "image/*", hidden: true, name: "bill", onchange: async () => {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const blob = await shrinkPhoto(file);
+      picked(blob);
+      preview.replaceChildren(h("img", { src: await asDataUrl(blob), alt: "" }),
+        h("small", { textContent: ltr(Math.max(1, Math.round(blob.size / 1000)) + " KB") + " — " + t("billCheck") }),
+        btn(t("billDrop"), "outline", () => { picked(null); preview.replaceChildren(); }));
+    } catch (e) { toast(t("billBad")); }
+  } });
+  return h("div", { className: "field full billField" }, h("span", { textContent: t("billPhoto") }),
+    btn(t("billChoose"), "outline", () => input.click()), input, preview);
+}
+async function showBill(bill, replace) {
+  let blob;
+  if (bill.path.startsWith("data:")) blob = await (await fetch(bill.path)).blob();
+  else {
+    const { data, error } = await client.storage.from("bills").download(bill.path);
+    if (error) return toast(t("billBad"));
+    blob = data;
+  }
+  const src = URL.createObjectURL(blob), file = new File([blob], CONFIG.code + "-bill-" + bill.expense_id + ".jpg", { type: "image/jpeg" });
+  const d = h("dialog", { className: "billView" }, h("h3", { textContent: t("billPhoto") }), h("img", { src, alt: "" }),
+    h("div", { className: "actions" }, navigator.canShare && navigator.canShare({ files: [file] }) ? btn(t("billShare"), "primary", () => navigator.share({ files: [file] }).catch(() => {})) : null,
+      replace ? btn(t("billReplace"), "outline", () => { d.close(); replace(); }) : null, btn(t("mbClose2"), "outline", () => d.close())));
+  d.onclose = () => { URL.revokeObjectURL(src); d.remove(); };
+  document.body.append(d);
+  d.showModal();
+}
+// Adds (or, for the Head Admin, replaces) the photo of an expense already saved.
+function addBill(expenseId) {
+  let blob = null;
+  const save = btn(t("save"), "primary", async () => {
+    if (!blob) return toast(t("billNone"));
+    save.disabled = true;
+    if (await storeBill(expenseId, blob)) { save.disabled = false; return toast(t("saveError")); }
+    toast(t("saved")); d.close(); draw();
+  });
+  const d = h("dialog", {}, billPicker(b => { blob = b; }), h("div", { className: "actions" }, save, btn(t("cancel"), "outline", () => d.close())));
+  d.onclose = () => d.remove();
+  document.body.append(d);
+  d.showModal();
+}
+
 const CATEGORIES = ["salary","rent","electricity","gas","water","stationery","repair","food","other"];
 const SOURCES = ["fees","donation","zakat","sadaqah","fitrah","other"];
 const fundLabel = f => f === "fees" ? t("fees") : t("fund_" + f);
@@ -146,18 +234,25 @@ async function expensesView(box) {
   const [all, payments, gifts] = await Promise.all([rows("expenses", "id", false), rows("fee_payments", "id"), rows("donations", "id"), loadStaff()]);
   const back = () => go("expenses", { month: view.month });
   if (view.add && canMoney()) {
-    return formView(box, [["details", [["amount","number",true],["category","select",true,CATEGORIES.map(c => [c, t("cat_" + c)])],["fund","select",true,SOURCES.map(f => [f, fundLabel(f)])],["paid_to","text",true],["note","text"],["method","select",true,["cash","cheque","bank","online"].map(m => [m, t(m)])],["account","text"],["spent_on","date",true]]]],
+    const bills = await billRows();
+    let photo = null;
+    formView(box, [["details", [["amount","number",true],["category","select",true,CATEGORIES.map(c => [c, t("cat_" + c)])],["fund","select",true,SOURCES.map(f => [f, fundLabel(f)])],["paid_to","text",true],["note","text"],["method","select",true,["cash","cheque","bank","online"].map(m => [m, t(m)])],["account","text"],["spent_on","date",true]]]],
       { fund: "fees", method: "cash", spent_on: today() },
       async values => {
         if (!(values.amount > 0)) return { message: "amount" };
         if (!values.paid_to) return { message: "paidToNeeded" };
+        if ((values.category === "other" || values.fund === "other") && !values.note) return { message: "otherNeeded" };
         if (values.method !== "cash" && !values.account) return { message: "accountNeeded" };
         if (!values.account) delete values.account;
         const { data, error } = await client.from("expenses").insert(values).select();
         if (error) return error;
+        // The expense is already saved: a photo that fails to upload can be added from the list.
+        if (photo && await storeBill(data[0].id, photo)) await ask(t("billPhoto"), t("billFailed"), t("offOk"));
         await loadStaff();
         await downloadPdf("voucher " + data[0].id, voucherDoc(data[0]));
       }, back);
+    if (bills) box.querySelector("form .actions").before(billPicker(b => { photo = b; }));
+    return requireForOther(box, ["category", "fund"], "note");
   }
   if (view.cancel && role === "head") {
     const e = all.find(r => r.id === view.cancel);
@@ -168,6 +263,12 @@ async function expensesView(box) {
     }, back);
   }
   const month = view.month == null ? thisMonth() : view.month, inMonth = d => !month || String(d).startsWith(month);
+  const bills = await billRows();
+  const billButton = e => {
+    const bill = bills && bills.find(b => b.expense_id === e.id);
+    if (bill) return btn(t("billSee"), "outline", () => showBill(bill, role === "head" && !e.cancelled ? () => addBill(e.id) : null));
+    return bills && canMoney() && !e.cancelled ? btn(t("billAdd"), "outline", () => addBill(e.id)) : null;
+  };
   const spent = all.filter(e => !e.cancelled), given = gifts.filter(g => !g.cancelled);
   const shown = all.filter(e => inMonth(e.spent_on)), valid = shown.filter(e => !e.cancelled);
   const feesIn = total(payments.filter(p => inMonth(p.paid_on))), giftsIn = total(given.filter(g => inMonth(g.received_on)));
@@ -199,7 +300,7 @@ async function expensesView(box) {
     h("div", { className: "line" }, h("b", { textContent: t("cat_" + e.category) + (e.paid_to ? " — " + e.paid_to : ""), dir: "auto" }), h("b", { textContent: money(e.amount) })),
     h("small", { textContent: [day(e.spent_on), fundLabel(e.fund), e.account, e.note, nameOf(e.created_by)].filter(Boolean).join(" · ") }),
     e.cancelled ? h("p", { className: "error", textContent: t("stampCancelled") + ": " + e.cancel_reason }) : null,
-    h("div", { className: "toolbar" }, pdfButton("voucherPdf", "voucher " + e.id, () => voucherDoc(e)),
+    h("div", { className: "toolbar" }, pdfButton("voucherPdf", "voucher " + e.id, () => voucherDoc(e)), billButton(e),
       role === "head" && !guest && !e.cancelled ? btn(t("cancelExpense"), "danger", () => go("expenses", { cancel: e.id, month, edit: true })) : null)))
     : emptyState("fees", t("empty"))));
 }

@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.62.0";
+const APP_VERSION = "2.63.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -733,7 +733,7 @@ function formView(box, sections, row, onSave, onCancel) {
     const failed = await onSave(values);
     if (failed) {
       save.disabled = false;
-      error.textContent = t({ missing: "fillStars", balance: "overPaid", amount: "badAmount", none: "noneToIssue", reason: "needReason", accountNeeded: "accountNeeded", paidToNeeded: "paidToNeeded", badMarks: "badMarks", failGrade: "failGrade", periodSql: "periodSql", editSql: "editSql" }[failed.message] || (/active head/.test(failed.message) ? "lastHead" : "saveError"));
+      error.textContent = t({ missing: "fillStars", balance: "overPaid", amount: "badAmount", none: "noneToIssue", reason: "needReason", accountNeeded: "accountNeeded", otherNeeded: "otherNeeded", paidToNeeded: "paidToNeeded", badMarks: "badMarks", failGrade: "failGrade", periodSql: "periodSql", editSql: "editSql" }[failed.message] || (/active head/.test(failed.message) ? "lastHead" : "saveError"));
     } else { toast(t("saved")); onCancel(); }
   };
   box.append(form);
@@ -743,6 +743,15 @@ async function write(name, key, row, values) {
   const q = client.from(name);
   const { error } = row[key] === undefined ? await q.insert(values) : await q.update(values).eq(key, row[key]);
   return error;
+}
+
+// Choosing «Other» in any of these lists makes the explanation box compulsory.
+function requireForOther(box, lists, name) {
+  const form = box.querySelector("form"), input = form.elements[name], label = input.closest("label").querySelector("span");
+  const plain = label.textContent.replace(/ \*$/, "");
+  const show = () => { input.required = lists.some(l => form.elements[l].value === "other"); label.textContent = plain + (input.required ? " *" : ""); };
+  for (const l of lists) form.elements[l].addEventListener("change", show);
+  show();
 }
 
 function simpleForm(box, name, fields) {

@@ -354,10 +354,11 @@ async function donationsView(box) {
   const all = await rows("donations", "receipt_no", false);
   const back = () => go("donations", { month: view.month });
   if (view.add && canMoney()) {
-    return formView(box, [["details", [["donor_name","text",true],["donor_phone","tel"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,["cash","cheque","draft","bank","online"].map(m => [m, t(m)])],["account","text"],["ref_no","text"],["received_on","date",true],...(CONFIG.receipt ? [["period_note","text"]] : [])]]],
+    formView(box, [["details", [["donor_name","text",true],["donor_phone","tel"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,["cash","cheque","draft","bank","online"].map(m => [m, t(m)])],["account","text"],["ref_no","text"],["received_on","date",true],...(CONFIG.receipt ? [["period_note","text"]] : [])]]],
       { fund: "donation", method: "cash", received_on: today() },
       async values => {
         if (!(values.amount > 0)) return { message: "amount" };
+        if (values.fund === "other" && !values.purpose) return { message: "otherNeeded" };
         if (values.method !== "cash" && !values.account) return { message: "accountNeeded" };
         if (!values.account) delete values.account;
         if (!values.period_note) delete values.period_note;
@@ -367,6 +368,7 @@ async function donationsView(box) {
         await loadStaff();
         await downloadReceipt(data[0]);
       }, () => go("donations", { saved: view.saved }));
+    return requireForOther(box, ["fund"], "purpose");
   }
   if (view.cancel && role === "head") {
     const d = all.find(r => r.id === view.cancel);
