@@ -15,10 +15,10 @@
     box.classList.add("bye");
     setTimeout(() => box.remove(), 450);
   };
-  // Gone as soon as the app is open (after 2 seconds at least); never longer than 9 seconds.
+  // Gone as soon as the app is open (after 1 second at least); never longer than 9 seconds.
   const timer = setInterval(() => {
     const waited = Date.now() - began;
-    if (waited > 9000 || ready() && waited >= 2000) close();
+    if (waited > 9000 || ready() && waited >= 1000) close();
   }, 100);
   box.onclick = () => { if (ready()) close(); };
 })();
