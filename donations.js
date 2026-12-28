@@ -34,80 +34,166 @@ Object.assign(TEXT.en, { period_note: "Period (optional, e.g. 1 July to 1 Novemb
 Object.assign(TEXT.ur, { editAmount: "رقم بدلیں", amountEdits: "رقم میں کی گئی تبدیلیاں", amountBefore: "پہلے", amountAfter: "اب", editedBy: "کس نے بدلی", amountEdited: "رقم بدلی گئی", editSql: "رقم بدلنے کے لیے پہلے update_5.1.sql چلائیں" });
 Object.assign(TEXT.en, { editAmount: "Change amount", amountEdits: "Changes made to amounts", amountBefore: "Before", amountAfter: "After", editedBy: "Changed by", amountEdited: "Amount changed", editSql: "Run update_5.1.sql first to change an amount" });
 
-// Darul Furqan's receipt: building on the left and logo on the right in both languages.
+// The head's signature and the office stamp. They are kept in the database (update_5.2.sql), never in this
+// public repository. Only the Head Admin uploads them; teachers, guests and practice mode never get them.
+let sealCache = null;
+async function sealImages() {
+  if (!CONFIG.receipt || guest || practice.on || !client || !user) return {};
+  if (sealCache && sealCache.email === user.email) return sealCache.images;
+  try {
+    const { data, error } = await client.from("school_seal").select("kind,image");
+    if (error || !data.length) return {};
+    const images = {};
+    for (const r of data) images[r.kind] = await loadImage(r.image);
+    sealCache = { email: user.email, images };
+    return images;
+  } catch (e) { return {}; }
+}
+// Ink goes onto the paper, so a white background in an uploaded picture does not cover anything.
+function inkOn(c, img, cx, cy, maxW, maxH, angle = 0) {
+  const k = Math.min(maxW / img.width, maxH / img.height);
+  c.save(); c.globalCompositeOperation = "multiply"; c.translate(cx, cy); c.rotate(angle);
+  c.drawImage(img, -img.width * k / 2, -img.height * k / 2, img.width * k, img.height * k);
+  c.restore();
+}
+async function saveSeal(kind, file) {
+  const url = URL.createObjectURL(file), img = await loadImage(url);
+  URL.revokeObjectURL(url);
+  if (!img) return toast(t("sealBad"));
+  const k = Math.min(1, 900 / img.width), canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * k); canvas.height = Math.round(img.height * k);
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  const image = canvas.toDataURL("image/png");
+  if (image.length > 700000) return toast(t("sealBig"));
+  const { data, error } = await client.from("school_seal").upsert({ kind, image }).select("kind");
+  sealCache = null;
+  toast(t(error || !data.length ? "sealSql" : "saved"));
+  draw();
+}
+function sealCard() {
+  if (!CONFIG.receipt || role !== "head" || guest || practice.on) return null;
+  const rows = ["signature", "stamp"].map(kind => {
+    const preview = h("div", {});
+    sealImages().then(s => { if (s[kind]) preview.append(h("img", { src: s[kind].src, alt: "", style: "max-width:180px;max-height:90px;background:#fff;border-radius:8px;padding:4px" })); });
+    const input = h("input", { type: "file", accept: "image/png,image/jpeg", hidden: true, name: "seal_" + kind, onchange: () => { if (input.files[0]) saveSeal(kind, input.files[0]); } });
+    return h("div", {}, preview, input, btn(t(kind === "signature" ? "sealSignature" : "sealStamp"), "outline", () => input.click()));
+  });
+  return card(t("sealTitle"), h("p", { textContent: t("sealHint") }), ...rows);
+}
+
+Object.assign(TEXT.ur, { sealTitle: "دستخط اور مہر", sealHint: "یہ صرف ایک بار لگانے ہیں۔ رسید اور ضروری PDF پر خود آ جائیں گے۔", sealSignature: "دستخط کی تصویر لگائیں", sealStamp: "مہر کی تصویر لگائیں",
+  sealSql: "پہلے update_5.2.sql چلائیں، پھر دوبارہ تصویر لگائیں", sealBad: "یہ تصویر نہیں کھلی", sealBig: "تصویر بہت بڑی ہے" });
+Object.assign(TEXT.en, { sealTitle: "Signature and stamp", sealHint: "Add these once. They then appear on receipts and the PDFs that need them.", sealSignature: "Choose signature picture", sealStamp: "Choose stamp picture",
+  sealSql: "Run update_5.2.sql first, then choose the picture again", sealBad: "This picture could not be opened", sealBig: "This picture is too large" });
+
+// Darul Furqan's receipt. Field names are English on the left and Arabic on the right in both languages;
+// what is filled in follows the app's language. Sizes are in 1200 x 700 units, drawn at twice that.
 async function drawSchoolReceipt(d) {
   const R = CONFIG.receipt, S = R[lang], ur = lang === "ur", family = PDF_FONTS[lang];
-  await Promise.allSettled([document.fonts.load("24px " + family, ur ? "ابجد" : "abc"), document.fonts.load("700 24px " + family, ur ? "ابجد" : "abc")]);
-  const [logo, building] = await Promise.all([loadImage("logo.png?v=2.4.0"), loadImage("building.png?v=1")]);
-  const W = 1754, H = 1240, M = 90, inner = W - 2 * M, green = "#0f5a45", gold = "#c29a3d";
+  const latin = '"Times New Roman", "Liberation Serif", serif', arabic = 'Amiri, "Noto Naskh Arabic", serif';
+  await Promise.allSettled([document.fonts.load("24px " + family, ur ? "ابجد" : "abc"), document.fonts.load("700 24px " + family, ur ? "ابجد" : "abc"),
+    document.fonts.load("24px Amiri", "ابجد"), document.fonts.load("700 24px Amiri", "ابجد")]);
+  const [logo, building, seal] = await Promise.all([loadImage("logo.png?v=2.4.0"), loadImage("building.png?v=1"), d.cancelled ? {} : sealImages()]);
+  const W = 1200, H = 700, green = "#0f5a45", gold = "#c29a3d", ink = "#1c2b25", red = "#9b1c1c", blue = "#14468c", grey = "#5d6b7e";
   const canvas = document.createElement("canvas");
-  canvas.width = W; canvas.height = H;
+  canvas.width = 2 * W; canvas.height = 2 * H;
   const c = canvas.getContext("2d");
-  const at = (s, w) => ur ? W - M - s - w : M + s;
-  const write = (str, x, y, size, { bold, color = "#1c2b25", align = "center", rtl = ur, max, font = family } = {}) => {
-    c.font = (bold ? "700 " : "400 ") + size + "px " + font;
+  c.scale(2, 2);
+  const write = (str, x, y, size, { bold, italic, color = ink, align = "center", rtl = ur, max, font = family } = {}) => {
+    c.font = (italic ? "italic " : "") + (bold ? "700 " : "400 ") + size + "px " + font;
     c.fillStyle = color; c.textAlign = align; c.textBaseline = "middle"; c.direction = rtl ? "rtl" : "ltr";
     c.fillText(str, x, y, max);
   };
-  const box = (x, y, w, h, radius, fill, stroke, line = 3) => {
+  const path = (x, y, w, h, radius) => {
     c.beginPath(); c.moveTo(x + radius, y);
     for (const [ax, ay, bx, by] of [[x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y], [x, y, x + w, y]]) c.arcTo(ax, ay, bx, by, radius);
     c.closePath();
+  };
+  const box = (x, y, w, h, radius, fill, stroke, line = 1.5) => {
+    path(x, y, w, h, radius);
     if (fill) { c.fillStyle = fill; c.fill(); }
     if (stroke) { c.strokeStyle = stroke; c.lineWidth = line; c.stroke(); }
   };
-  // A label on the reading side, then the value on a dashed line.
-  const field = (label, value, s, w, y, { size = 40, color, lw = 360 } = {}) => {
-    write(label + ":", ur ? W - M - s : M + s, y, 34, { bold: true, color: "#14468c", align: ur ? "right" : "left", max: lw - 16 });
-    const x = at(s + lw, w - lw);
-    c.save(); c.setLineDash([14, 10]); c.fillStyle = c.strokeStyle = "#b79a55"; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(x, y + 32); c.lineTo(x + w - lw, y + 32); c.stroke(); c.restore();
-    write(value, x + (w - lw) / 2, y - 2, size, { bold: true, color, max: w - lw - 20 });
+  const dashed = (x1, x2, y) => {
+    c.save(); c.setLineDash([7, 5]); c.strokeStyle = "#b79a55"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke(); c.restore();
   };
 
-  c.fillStyle = "#fffdf8"; c.fillRect(0, 0, W, H);
-  box(20, 20, W - 40, H - 40, 28, null, green, 7);
-  box(36, 36, W - 72, H - 72, 16, null, gold, 2);
-  const shade = c.createLinearGradient(0, 48, W, 390);
-  shade.addColorStop(0, "#0f5a45"); shade.addColorStop(1, "#0a3f31");
-  box(48, 48, W - 96, 340, 12, shade);
-  c.fillStyle = gold; c.fillRect(48, 388, W - 96, 8);
-  box(78, 132, 236, 172, 18, "#fff");
-  if (building) c.drawImage(building, 85, 139, 222, 158);
-  box(78, 132, 236, 172, 18, null, "#e6c56a", 6);
-  box(1440, 90, 236, 256, 18, "#fff", "#e6c56a", 6);
-  if (logo) { const k = Math.min(206 / logo.width, 226 / logo.height); c.drawImage(logo, 1558 - logo.width * k / 2, 218 - logo.height * k / 2, logo.width * k, logo.height * k); }
-  write(S.name, W / 2, ur ? 135 : 130, ur ? 58 : 46, { bold: true, color: "#fff", max: 1070 });
-  write(S.address, W / 2, 232, ur ? 38 : 30, { color: "#f3dc9b", max: 1070 });
-  write(t("rcContact") + ": " + ltr(R.phone) + "     " + S.head, W / 2, 322, ur ? 36 : 32, { color: "#fff", max: 1070 });
+  c.fillStyle = "#fffdf7"; c.fillRect(0, 0, W, H);
+  box(16, 16, W - 32, H - 32, 16, null, green, 4);
+  box(25, 25, W - 50, H - 50, 10, null, gold);
 
-  field(t("receiptNo"), ltr(String(d.receipt_no)), 0, 330, 470, { lw: 200, size: 36 });
-  field(t("rcDate"), d.period_note || day(d.received_on), 360, 790, 470, { lw: 270, size: 36 });
-  box(at(1180, inner - 1180), 434, inner - 1180, 76, 38, green, gold, 3);
-  write(d.period_note ? t("rcMonthly") : fundName(d), at(1180, inner - 1180) + (inner - 1180) / 2, 472, ur ? 34 : 24, { bold: true, color: "#fff", max: inner - 1210 });
-
-  box(M - 12, 536, inner + 24, 362, 20, "#f6f1e1", "#dcc786", 2);
-  field(t("rcAmount"), money(d.amount), 10, inner - 20, 600, { size: 60, color: green });
-  field(t("rcDonor"), d.donor_name, 10, inner - 20, 690, { size: 46 });
-  field(t("rcPhone"), d.donor_phone ? ltr(d.donor_phone) : "", 10, inner - 20, 775);
-  field(t("sumOf"), amountWords(d.amount, ur), 10, inner - 20, 855, { size: 34 });
-  write([t("fund") + ": " + fundName(d), t("payBy") + ": " + [t(d.method), d.account, d.ref_no && ltr(d.ref_no)].filter(Boolean).join(" — "),
-    t("receivedBy") + ": " + nameOf(d.received_by), d.period_note ? t("date") + ": " + day(d.received_on) : ""].filter(Boolean).join("     "), W / 2, 930, ur ? 28 : 24, { color: "#5d6b7e", max: inner });
-  write(t("rcThanks"), W / 2, 982, ur ? 32 : 28, { max: inner });
-  write(t("rcDua"), W / 2, 1036, ur ? 34 : 28, { bold: true, color: green, max: inner });
-
-  c.fillStyle = green; c.fillRect(M, 1108, 500, 3);
-  write(S.head, M + 250, 1138, ur ? 34 : 32, { max: 490 });
-  write(t("rcSign"), M + 250, 1184, ur ? 26 : 22, { color: "#555", max: 490 });
-  const color = d.cancelled ? "#9b1c1c" : "#167c68";
-  c.save(); c.translate(810, 1135); c.rotate(-0.12); c.globalAlpha = .9;
-  box(-145, -50, 290, 100, 14, null, color, 7); box(-134, -39, 268, 78, 8, null, color, 2);
-  write(d.cancelled ? t("stampCancelled") : t("rcReceived"), 0, 0, ur ? 44 : 38, { bold: true, color, max: 250 });
+  // Header: cream with a border of eight-pointed stars.
+  c.save(); path(32, 32, 1136, 178, 8); c.clip();
+  const shade = c.createLinearGradient(32, 32, 400, 400);
+  shade.addColorStop(0, "#fbf4de"); shade.addColorStop(1, "#f1e5bf");
+  c.fillStyle = shade; c.fillRect(32, 32, 1136, 178);
+  c.fillStyle = "#b8902f";
+  for (const y of [43, 194]) for (let x = 45; x < 1168; x += 26) {
+    c.beginPath();
+    for (let i = 0; i < 16; i++) { const a = Math.PI * i / 8 - Math.PI / 2, r = i % 2 ? 4.86 : 9; c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); }
+    c.fill();
+    c.beginPath(); c.arc(x + 13, y, 2.5, 0, 2 * Math.PI); c.fill();
+  }
+  c.fillStyle = green; c.fillRect(32, 205, 1136, 5);
   c.restore();
-  box(1070, 1085, W - M - 1070, 112, 16, "#fff", "#9b1c1c", 3);
-  for (const [i, line] of [R.bank, R.jazz].entries()) write(line, 1092, 1120 + i * 44, 27, { bold: true, color: "#9b1c1c", align: "left", rtl: false, font: "monospace", max: W - M - 1070 - 40 });
+  box(54, 69, 140, 100, 12, "#fff");
+  if (building) {
+    const k = Math.max(134 / building.width, 94 / building.height), sw = 134 / k, sh = 94 / k;
+    c.save(); path(57, 72, 134, 94, 9); c.clip();
+    c.drawImage(building, (building.width - sw) / 2, (building.height - sh) / 2, sw, sh, 57, 72, 134, 94);
+    c.restore();
+  }
+  box(55.5, 70.5, 137, 97, 11, null, green, 3);
+  box(1020, 56, 126, 126, 12, "#fff");
+  if (logo) { const k = Math.min(104 / logo.width, 104 / logo.height); c.drawImage(logo, 1083 - logo.width * k / 2, 119 - logo.height * k / 2, logo.width * k, logo.height * k); }
+  box(1021.5, 57.5, 123, 123, 11, null, green, 3);
+  write(S.name, 607, ur ? 83 : 91, ur ? 35 : 28, { bold: true, color: green, max: 800 });
+  write(S.address, 607, ur ? 131 : 129, ur ? 27 : 18, { color: "#7a1f2b", max: 800 });
+  write(S.head + " " + S.title + (ur ? "          " : "      ") + t("rcContact") + (ur ? ": " : " ") + ltr(R.phone), 607, ur ? 172 : 159, ur ? 21 : 19, { color: green, max: 800 });
 
-  if (guest || practiceDirty()) { c.save(); c.translate(W / 2, H / 2); c.rotate(-0.5); write(guest ? "نمونہ SAMPLE" : t("practiceTag"), 0, 0, 150, { bold: true, color: "#b4423c2e" }); c.restore(); }
+  const value = (str, x, y, size, max, color) => write(str, x, y, size, { bold: true, color, max });
+  write("Date of Receipt:", 56, 241, 24, { italic: true, font: latin, align: "left", rtl: false });
+  dashed(227, 1023, 262);
+  value(d.period_note || day(d.received_on), 625, 241, 26, 780);
+  write("تاريخ الإيصال", 1144, 241, 24, { color: red, font: arabic, align: "right", rtl: true });
+
+  box(56, 270, 1088, 206, 14, "#f6f1e1", "#dcc786");
+  [["Receipt No.", "رقم الإيصال", ltr(String(d.receipt_no))], ["Amount Received", "المبلغ المستلم", (ur ? "" : "Rs. ") + Number(d.amount).toLocaleString("en-US", { maximumFractionDigits: 2 }) + (ur ? " روپے" : "")],
+    ["SPECIAL CONTRIBUTOR", "اسم المتبرع", d.donor_name], ["Phone Number", "رقم الهاتف", d.donor_phone ? ltr(d.donor_phone) : ""]].forEach(([en, ar, text], i) => {
+    const y = 300 + i * 49;
+    write(en + ":", 81, y, 22, { bold: true, color: blue, font: latin, align: "left", rtl: false, max: 305 });
+    write(ar, 1119, y, 28, { bold: true, color: red, font: arabic, align: "right", rtl: true });
+    dashed(395, 905, y + 19);
+    value(text, 650, y - 1, i === 1 ? 36 : ur ? 30 : 28, 490, i === 1 ? green : ink);
+  });
+
+  // "Received by: name :المستلم", centred as one line.
+  const parts = [["Received by:", { bold: true, font: latin, rtl: false }], [nameOf(d.received_by), { font: ur ? family : latin }], [":المستلم", { font: arabic, rtl: false }]]
+    .map(([text, o]) => { c.font = (o.bold ? "700 " : "400 ") + "18px " + o.font; return [text, o, Math.min(c.measureText(text).width, 400)]; });
+  let x = (W - parts.reduce((sum, p) => sum + p[2], 24)) / 2;
+  for (const [text, o, w] of parts) { write(text, x, 492, 18, { ...o, color: grey, align: "left", max: w }); x += w + 12; }
+  write(ur ? t("rcThanks") : t("rcThanks").toUpperCase(), 600, ur ? 524 : 521, ur ? 22 : 18, { max: 1100 });
+  write(ur ? t("rcDua") : t("rcDua").toUpperCase(), 600, ur ? 557 : 547, ur ? 22 : 18, { bold: true, color: green, max: 1100 });
+
+  // Signature above the line, the name below it; the stamp beside them.
+  const line = ur ? 608 : 616;
+  c.fillStyle = green; c.fillRect(56, line, 390, 2);
+  if (seal.signature) inkOn(c, seal.signature, 251, line - 16, 150, 62);
+  write(S.head, 251, ur ? 627 : 632, ur ? 23 : 21, { max: 390 });
+  write("Signature of Principal", 56, 654, 16, { color: "#555", font: latin, align: "left", rtl: false });
+  write("توقيع المدير", 446, 654, 16, { color: "#555", font: arabic, align: "right", rtl: true });
+  if (seal.stamp) inkOn(c, seal.stamp, 578, 625, 152, 99, -4 * Math.PI / 180);
+  box(786, 580, 358, 74, 12, "#fff", red, 2);
+  [R.bank, R.jazz].forEach((text, i) => write(text, 804, 603 + i * 29, 17, { bold: true, color: red, font: '"Courier New", monospace', align: "left", rtl: false, max: 326 }));
+
+  if (d.cancelled) {
+    c.save(); c.translate(600, 380); c.rotate(-0.2); c.globalAlpha = .85;
+    box(-200, -62, 400, 124, 16, null, red, 8);
+    write(t("stampCancelled"), 0, 0, ur ? 60 : 56, { bold: true, color: red, max: 360 });
+    c.restore();
+  }
+  if (guest || practiceDirty()) { c.save(); c.translate(W / 2, H / 2); c.rotate(-0.5); write(guest ? "نمونہ SAMPLE" : t("practiceTag"), 0, 0, 100, { bold: true, color: "#b4423c2e" }); c.restore(); }
   return canvas;
 }
 

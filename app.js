@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.48.0";
+const APP_VERSION = "2.49.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -491,6 +491,8 @@ const VIEWS = {
     if (monthly) box.append(monthly);
     const weekly = weeklyCard();
     if (weekly) box.append(weekly);
+    const seal = sealCard();
+    if (seal) box.append(seal);
     const backup = backupCard();
     if (backup) box.append(backup);
   }

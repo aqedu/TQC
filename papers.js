@@ -131,8 +131,13 @@ async function admissionPage(r, x, setup, more = {}) {
     line(x0, x0 + 290, 1650);
     text(t(key), x0, 290, 1678, 18, { color: black, align: "center" });
   });
-  box((W - 200) / 2, 1586, 200, 108, { line: black, dash: [9, 7] });
-  text(t("stampHere"), (W - 200) / 2, 200, 1640, 19, { align: "center" });
+  const seal = await sealImages();
+  if (seal.signature) inkOn(c, seal.signature, rtl ? M + 145 : W - M - 145, 1616, 190, 80);
+  if (seal.stamp) inkOn(c, seal.stamp, W / 2, 1640, 200, 120, -0.07);
+  else {
+    box((W - 200) / 2, 1586, 200, 108, { line: black, dash: [9, 7] });
+    text(t("stampHere"), (W - 200) / 2, 200, 1640, 19, { align: "center" });
+  }
   return p.finish();
 }
 
@@ -184,8 +189,13 @@ async function certificatePage(r, d) {
     box(x0, 1095, 380, 2, { fill: "#2b2c2e" });
     text(t(key), x0, 380, 1124, 20, { color: "#4a4c50", align: "center" });
   });
-  c.save(); c.strokeStyle = GOLD; c.lineWidth = 2; c.setLineDash([9, 7]); c.beginPath(); c.arc(W / 2, 1085, 62, 0, 2 * Math.PI); c.stroke(); c.restore();
-  text(t("stampHere"), W / 2 - 60, 120, 1085, 19, { color: "#8a93a0", align: "center" });
+  const seal = await sealImages();
+  if (seal.signature) inkOn(c, seal.signature, rtl ? 360 : W - 360, 1058, 220, 90);
+  if (seal.stamp) inkOn(c, seal.stamp, W / 2, 1075, 220, 140, -0.07);
+  else {
+    c.save(); c.strokeStyle = GOLD; c.lineWidth = 2; c.setLineDash([9, 7]); c.beginPath(); c.arc(W / 2, 1085, 62, 0, 2 * Math.PI); c.stroke(); c.restore();
+    text(t("stampHere"), W / 2 - 60, 120, 1085, 19, { color: "#8a93a0", align: "center" });
+  }
   text(t("certNo") + ": " + ltr(d.number) + "    •    " + t("issued") + ": " + day(today()), 300, W - 600, 1165, 17, { color: "#5d6b7e", align: "center" });
   return p.finish();
 }

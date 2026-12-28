@@ -15,6 +15,8 @@ async function drawPages({ title, subtitle, blocks, landscape, sample, stamp, or
   const rtl = lang === "ur", family = PDF_FONTS[lang];
   await Promise.allSettled([document.fonts.load("24px " + family, rtl ? "ابجد" : "abc"), document.fonts.load("700 24px " + family, rtl ? "ابجد" : "abc")]);
   const logo = await loadImage("logo.png?v=2.4.0");
+  const cancelled = stamp && stamp.text === t("stampCancelled");
+  const seal = !cancelled && blocks.some(b => b && b.type === "sign") ? await sealImages() : {};
   const W = landscape ? 1754 : 1240, H = landscape ? 1240 : 1754, M = 70, inner = W - 2 * M;
   const pages = [];
   let c, y;
@@ -150,6 +152,9 @@ async function drawPages({ title, subtitle, blocks, landscape, sample, stamp, or
         const s = i ? inner - 340 : 0;
         c.fillStyle = "#2b2c2e"; c.fillRect(left(s, 340), y, 340, 2);
         write(label, s, 340, y + 8, 18, { align: "center", color: "#5d6b7e" });
+        if (label !== t("head") && label !== t("headSign")) return;
+        if (seal.signature) inkOn(c, seal.signature, left(s, 340) + 170, y - 26, 170, 72);
+        if (seal.stamp) inkOn(c, seal.stamp, W / 2, y - 26, 170, 110, -0.07);
       });
       y += 60;
     }
