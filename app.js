@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.52.0";
+const APP_VERSION = "2.53.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -191,20 +191,20 @@ Object.assign(TEXT.ur, { qkTitle: "فوری بٹن", qkChange: "✏️ بدلی�
 Object.assign(TEXT.en, { qkTitle: "Quick buttons", qkChange: "✏️ Change", qkPick: "Choose your buttons (up to 4)", qkFull: "Up to 4 buttons. Remove one first.", qkSave: "Save",
   qk_receipt: "Receipt", qk_expense: "Expense", qk_fee: "Fee", qk_attendance: "Attendance", qk_admission: "Admission", qk_certificate: "Certificate", qk_exam: "Exam paper", qk_report: "Report", qk_salary: "Salary", qk_marks: "Marks", qk_comments: "Comments", qk_students: "Students", qk_results: "Results", qk_message: "Messages", qkStudent: "Choose a student, then make the certificate" });
 const QUICK = {
-  receipt: ["🧾", () => go("donations", { add: true, edit: true })],
-  expense: ["💸", () => go("expenses", { add: true, edit: true })],
-  fee: ["💰", () => go("fees", { collect: true })],
-  attendance: ["✅", () => go("attendance")],
-  admission: ["🎓", () => go("students", { edit: {} })],
-  certificate: ["📜", () => { go("students"); toast(t("qkStudent")); }],
-  exam: ["📝", () => go("exam")],
-  report: ["📊", () => go("reports")],
-  salary: ["💵", () => go("salary")],
-  marks: ["🔢", () => go("marks")],
-  comments: ["💬", () => go("comments")],
-  students: ["👥", () => go("students")],
-  results: ["🏆", () => go("results")],
-  message: ["✉️", () => go("messages")]
+  receipt: ["M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21zM9 8h6M9 12h6M9 16h4", "green", () => go("donations", { add: true, edit: true })],
+  expense: ["M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 7l12-3v3M16 13.5h2", "rust", () => go("expenses", { add: true, edit: true })],
+  fee: ["M3 6h18v12H3zM12 9a3 3 0 100 6 3 3 0 000-6zM6 9v.1M18 15v.1", "blue", () => go("fees", { collect: true })],
+  attendance: ["M9 4h6v3H9zM9 5H5v16h14V5h-4M8.5 14l2.5 2.5 4.5-5", "gold", () => go("attendance")],
+  admission: ["M9 4a4 4 0 100 8 4 4 0 000-8zM3 21c0-4 3-6 6-6s6 2 6 6M18 8v6M15 11h6", "green", () => go("students", { edit: {} })],
+  certificate: ["M12 3a6 6 0 100 12 6 6 0 000-12zM8.5 14L7 21l5-2.5 5 2.5-1.5-7", "gold", () => { go("students"); toast(t("qkStudent")); }],
+  exam: ["M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h5", "blue", () => go("exam")],
+  report: ["M4 20h16M7 20v-7M12 20V5M17 20v-10", "rust", () => go("reports")],
+  salary: ["M3 7h18v12H3zM7 7V4h10v3M12 10v6M10 13h4", "green", () => go("salary")],
+  marks: ["M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", "rust", () => go("marks")],
+  comments: ["M4 5h16v11H10l-5 4v-4H4zM8 10h8", "blue", () => go("comments")],
+  students: ["M9 5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5.5a3.5 3.5 0 010 6.5M18 14.5c2.2.8 3.5 2.6 3.5 5.5", "green", () => go("students")],
+  results: ["M8 4h8v6a4 4 0 01-8 0zM8 6H5c0 3 1 4 3.5 4.5M16 6h3c0 3-1 4-3.5 4.5M12 14v4M8 20h8", "gold", () => go("results")],
+  message: ["M3 6h18v12H3zM3 7l9 7 9-7", "blue", () => go("messages")]
 };
 // The first four are what a new phone shows.
 const QUICK_ROLES = {
@@ -213,6 +213,11 @@ const QUICK_ROLES = {
   teacher: ["attendance", "marks", "exam", "comments", "students", "message"],
   admission_officer: ["admission", "students", "results", "message"]
 };
+function quickIcon(k) {
+  const i = h("i", { className: "qi " + QUICK[k][1] });
+  i.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${QUICK[k][0]}"/></svg>`;
+  return i;
+}
 const quickKey = () => "tqcQuick:" + (user ? user.email : "");
 function quickChosen() {
   try { const list = JSON.parse(localStorage.getItem(quickKey())); if (Array.isArray(list)) return list.filter(k => QUICK_ROLES[role].includes(k)).slice(0, 4); } catch (e) {}
@@ -221,8 +226,8 @@ function quickChosen() {
 function quickButtons() {
   return h("div", { className: "quick" },
     h("div", { className: "quickHead" }, h("span", { textContent: t("qkTitle") }), h("button", { type: "button", className: "quickChange", textContent: t("qkChange"), onclick: quickChooser })),
-    h("div", { className: "quickRow" }, ...quickChosen().map(k => h("button", { type: "button", className: "quickItem", onclick: QUICK[k][1] },
-      h("i", { textContent: QUICK[k][0] }), h("span", { textContent: t("qk_" + k) })))));
+    h("div", { className: "quickRow" }, ...quickChosen().map(k => h("button", { type: "button", className: "quickItem", onclick: QUICK[k][2] },
+      quickIcon(k), h("span", { textContent: t("qk_" + k) })))));
 }
 function quickChooser() {
   const inputs = QUICK_ROLES[role].map(k => {
@@ -232,7 +237,7 @@ function quickChooser() {
   });
   const shade = h("div", { className: "quickShade", onclick: e => { if (e.target === shade) shade.remove(); } });
   shade.append(h("div", { className: "quickSheet" }, h("b", { textContent: t("qkPick") }),
-    ...inputs.map(i => h("label", {}, h("span", { textContent: QUICK[i.value][0] + "  " + t("qk_" + i.value) }), i)),
+    ...inputs.map(i => h("label", {}, h("span", { className: "quickName" }, quickIcon(i.value), h("span", { textContent: t("qk_" + i.value) })), i)),
     btn(t("qkSave"), "primary wide", () => {
       try { localStorage.setItem(quickKey(), JSON.stringify(inputs.filter(i => i.checked).map(i => i.value))); } catch (e) {}
       shade.remove(); draw();
@@ -328,7 +333,7 @@ const VIEWS = {
     const bills = role !== "teacher" && !isOfficer() ? later(rows("fee_invoices", "id", true, { eq: { month: thisMonth() + "-01" } })) : null;
     const [x, students] = await Promise.all([lookups(), studentRows()]);
     const active = list => list.filter(r => r.active !== false).length;
-    box.append(h("div", { className: "banner" }, h("h2", { textContent: t("salam") + (lang === "ur" ? "، " : ", ") + $("who").textContent }),
+    box.append(h("div", { className: "banner slim" }, h("h2", { textContent: t("salam") + (lang === "ur" ? "، " : ", ") + $("who").textContent }),
       h("p", { textContent: t(role) + "  •  " + new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) }),
       guest ? null : h("p", {}, h("bdi", { textContent: user.email }))));
     if (QUICK_ROLES[role] && !guest) box.append(quickButtons());

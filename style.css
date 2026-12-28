@@ -297,7 +297,19 @@ textarea.scriptCode{display:block;height:130px;white-space:pre;font:12px/1.5 mon
 .quick button.quickChange { background: none; border: 0; box-shadow: none; padding: 4px; min-height: 0; color: #0f5a45; font: inherit; cursor: pointer; }
 .quickRow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .quick button.quickItem { background: none; border: 0; box-shadow: none; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; color: inherit; font: inherit; cursor: pointer; }
-.quickItem i { width: 52px; height: 52px; line-height: 52px; font-style: normal; font-size: 24px; border-radius: 16px; background: #fff; box-shadow: 0 3px 9px rgba(0,0,0,.12); }
+.qi { display: flex; align-items: center; justify-content: center; flex: none; width: 62px; height: 62px; border-radius: 50%; border: 2px solid #fff; font-style: normal; }
+.qi svg { width: 27px; height: 27px; }
+.qi.green { background: #e3f3ec; color: #0a4a38; box-shadow: 0 0 0 1.5px #14785c66, 0 5px 12px rgba(0,0,0,.08); }
+.qi.rust { background: #fbeade; color: #8a3512; box-shadow: 0 0 0 1.5px #c25a2a66, 0 5px 12px rgba(0,0,0,.08); }
+.qi.blue { background: #e4edfb; color: #173f78; box-shadow: 0 0 0 1.5px #2563b066, 0 5px 12px rgba(0,0,0,.08); }
+.qi.gold { background: #faf0d5; color: #7d5a08; box-shadow: 0 0 0 1.5px #b9891466, 0 5px 12px rgba(0,0,0,.08); }
+.quickName { display: flex; align-items: center; gap: 12px; }
+.quickName .qi { width: 36px; height: 36px; }
+.quickName .qi svg { width: 19px; height: 19px; }
+/* The greeting on the dashboard, kept short */
+#view .banner.slim { padding: 10px 18px; margin-bottom: 10px; min-height: 0; }
+#view .banner.slim h2 { margin: 0; font-size: 19px; line-height: 2; }
+#view .banner.slim p { margin: 0; font-size: 13.5px; line-height: 1.9; }
 .quickItem span { font-size: 13px; line-height: 2.1; white-space: nowrap; }
 .quickShade { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
 .quickSheet { background: #fff; color: #111; width: 100%; max-width: 520px; max-height: 90vh; overflow: auto; border-radius: 24px 24px 0 0; padding: 14px 18px 22px; }
