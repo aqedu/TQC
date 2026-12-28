@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.55.0";
+const APP_VERSION = "2.55.1";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -271,8 +271,9 @@ document.addEventListener("click", armBack, true);
 window.addEventListener("popstate", () => {
   backArmed = false;
   if (!role) return;
-  const sheet = document.querySelector(".quickShade");
-  if (sheet) sheet.remove();
+  const dialog = document.querySelector("dialog[open]"), sheet = document.querySelector(".quickShade");
+  if (dialog) dialog.close();
+  else if (sheet) sheet.remove();
   else if ($("app").classList.contains("open")) menu(false);
   else if (view.page !== "home") goBack();
   else { toast(t("pressAgain")); setTimeout(armBack, 2500); return; }
