@@ -37,8 +37,31 @@ Object.assign(TEXT.en, { editAmount: "Change amount", amountEdits: "Changes made
 // The head's signature and the office stamp. They are kept in the database (update_5.2.sql), never in this
 // public repository. Only the Head Admin uploads them; teachers, guests and practice mode never get them.
 let sealCache = null;
+// Developer practice mode gets made-up ones, so the layout can be checked without the real ones.
+function sampleSeals() {
+  const make = (w, hgt, paint) => {
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = hgt;
+    const c = cv.getContext("2d");
+    c.strokeStyle = c.fillStyle = "#1d3f8f"; c.lineCap = "round"; c.textAlign = "center"; c.textBaseline = "middle"; c.direction = "rtl";
+    paint(c); cv.src = cv.toDataURL("image/png"); return cv;
+  };
+  return {
+    signature: make(480, 220, c => {
+      c.lineWidth = 6; c.beginPath(); c.moveTo(30, 150);
+      c.bezierCurveTo(110, 10, 170, 20, 150, 110); c.bezierCurveTo(135, 180, 230, 150, 270, 90);
+      c.bezierCurveTo(300, 50, 290, 170, 350, 130); c.quadraticCurveTo(400, 100, 455, 115); c.stroke();
+      c.font = "44px " + PDF_FONTS.ur; c.fillText("نمونہ", 395, 48);
+    }),
+    stamp: make(480, 310, c => {
+      for (const [rx, ry, line] of [[225, 142, 9], [205, 124, 3]]) { c.lineWidth = line; c.beginPath(); c.ellipse(240, 155, rx, ry, 0, 0, 2 * Math.PI); c.stroke(); }
+      c.font = "70px " + PDF_FONTS.ur; c.fillText("نمونہ مہر", 240, 130);
+      c.direction = "ltr"; c.font = "bold 34px Inter, sans-serif"; c.fillText("SAMPLE STAMP", 240, 215);
+    })
+  };
+}
 async function sealImages() {
-  if (!CONFIG.receipt || guest || practice.on || !client || !user) return {};
+  if (CONFIG.receipt && practice.on) { await document.fonts.load("44px " + PDF_FONTS.ur, "نمونہ"); return sampleSeals(); }
+  if (!CONFIG.receipt || guest || !client || !user) return {};
   if (sealCache && sealCache.email === user.email) return sealCache.images;
   try {
     const { data, error } = await client.from("school_seal").select("kind,image");
