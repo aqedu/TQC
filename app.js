@@ -1,5 +1,5 @@
 // Keep this equal to version.json and the ?v= values in index.html.
-const APP_VERSION = "2.68.0";
+const APP_VERSION = "2.69.0";
 
 // Google or Supabase report a failed sign-in in the address. Read it before anything clears it.
 let authError = "";
@@ -1046,14 +1046,18 @@ function listen() {
 async function start() {
   show("status");
   const library = client ? null : window.supabase ? Promise.resolve(true) : loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2").then(() => true, () => false);
-  if (!await isCurrent()) return;
-  if (!CONFIG.url || !CONFIG.key) { toLogin("notSet"); $("loginBtn").disabled = true; return; }
+  // The version is asked while the saved sign-in is read, so neither waits for the other.
+  const version = isCurrent();
+  if (!CONFIG.url || !CONFIG.key) { if (await version) { toLogin("notSet"); $("loginBtn").disabled = true; } return; }
   try {
     if (!client) {
-      if (!await library) throw new Error("library failed to load");
+      if (!await library) { if (!await version) return; throw new Error("library failed to load"); }
       client = practiceClient(supabase.createClient(CONFIG.url, CONFIG.key));
     }
-    const { data: { session }, error: sessionError } = await client.auth.getSession();
+    const signedIn = client.auth.getSession();
+    signedIn.catch(() => {});
+    if (!await version) return;
+    const { data: { session }, error: sessionError } = await signedIn;
     // A saved sign-in that could not be renewed for lack of a connection is still signed in.
     if (sessionError && sessionError.name === "AuthRetryableFetchError") { goOffline(); return; }
     if (!session) { toLogin(authError ? "error" : ""); return; }
@@ -1074,10 +1078,8 @@ async function start() {
     showPractice(!!data.owner);
     const saved = user.user_metadata && user.user_metadata.lang;
     if (saved === "ur" || saved === "en") setLang(saved, false); else setLang(lang);
-    if (await isCurrent()) {
-      await sendQueue();
-      show("app"); listen(); go("home"); lockStart(); warmShell(); ownerAccount = !!data.owner; saveOffline(ownerAccount); monthCheck();
-    }
+    await sendQueue();
+    show("app"); listen(); go("home"); lockStart(); warmShell(); ownerAccount = !!data.owner; saveOffline(ownerAccount); monthCheck();
   } catch (e) {
     // A weak connection must not look like being signed out.
     if (!navigator.onLine || /fetch|network|load/i.test(e && (e.message || e.type) || "")) goOffline();
