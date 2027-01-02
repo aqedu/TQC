@@ -1,8 +1,8 @@
 // Donations: numbered receipts, list and report. Head Admin and Accountant only.
-const FUNDS = ["zakat","sadaqah","donation","fitrah",...(CONFIG.simplePay ? ["madrasa"] : []),"other"];
+const FUNDS = ["zakat","sadaqah","donation","fitrah",...(CONFIG.simplePay ? ["madrasa", "masjid"] : []),"other"];
 const payMethods = usual => CONFIG.simplePay ? ["cash", "jazzcash", "ubl"] : usual;
-Object.assign(TEXT.ur, { jazzcash: "جاز کیش", ubl: "یو بی ایل", fund_madrasa: "مدرسہ فنڈ", no_phone: "موبائل نمبر نہیں ہے", phoneNeeded: "موبائل نمبر لکھیں، یا «موبائل نمبر نہیں ہے» پر ٹک کریں", newSql: "پہلے ڈیٹابیس میں نئی SQL (update_6.2) چلائیں" });
-Object.assign(TEXT.en, { jazzcash: "JazzCash", ubl: "UBL", fund_madrasa: "Madrasa fund", no_phone: "No mobile number", phoneNeeded: "Enter the mobile number, or tick \"No mobile number\"", newSql: "First run the new SQL (update_6.2) in the database" });
+Object.assign(TEXT.ur, { jazzcash: "جاز کیش", ubl: "یو بی ایل", fund_madrasa: "مدرسہ فنڈ", fund_masjid: "مسجد فنڈ", waBenefactor: "محترم محسنِ مدرسہ", waBenefactorMasjid: "محترم محسنِ مسجد", no_phone: "موبائل نمبر نہیں ہے", phoneNeeded: "موبائل نمبر لکھیں، یا «موبائل نمبر نہیں ہے» پر ٹک کریں", newSql: "پہلے ڈیٹابیس میں نئی SQL (update_6.3) چلائیں" });
+Object.assign(TEXT.en, { jazzcash: "JazzCash", ubl: "UBL", fund_madrasa: "Madrasa fund", fund_masjid: "Masjid fund", waBenefactor: "Respected benefactor of the Madrasa", waBenefactorMasjid: "Respected benefactor of the Masjid", no_phone: "No mobile number", phoneNeeded: "Enter the mobile number, or tick \"No mobile number\"", newSql: "First run the new SQL (update_6.3) in the database" });
 // Until update_6.2.sql has been run, the database refuses the new choices.
 const saveProblem = error => CONFIG.simplePay && /_(fund|method)_check/.test(error.message) ? { message: "newSql" } : error;
 const AYAH = "مَّثَلُ الَّذِينَ يُنفِقُونَ أَمْوَالَهُمْ فِي سَبِيلِ اللَّهِ كَمَثَلِ حَبَّةٍ أَنبَتَتْ سَبْعَ سَنَابِلَ فِي كُلِّ سُنبُلَةٍ مِّائَةُ حَبَّةٍ ۗ وَاللَّهُ يُضَاعِفُ لِمَن يَشَاءُ ۗ وَاللَّهُ وَاسِعٌ عَلِيمٌ";
@@ -188,11 +188,11 @@ async function drawSchoolReceipt(d) {
 
   box(56, 270, 1088, 206, 14, "#f6f1e1", "#dcc786");
   [["Receipt No.", "رقم الإيصال", ltr(String(d.receipt_no))], ["Amount Received", "المبلغ المستلم", (ur ? "" : "Rs. ") + Number(d.amount).toLocaleString("en-US", { maximumFractionDigits: 2 }) + (ur ? " روپے" : "")],
-    ["SPECIAL CONTRIBUTOR", "اسم المتبرع", d.donor_name], ["Phone Number", "رقم الهاتف", d.donor_phone ? ltr(d.donor_phone) : ""]].forEach(([en, ar, text], i) => {
-    const y = 300 + i * 49;
+    ["SPECIAL CONTRIBUTOR", "اسم المتبرع", d.donor_name], ["Phone Number", "رقم الهاتف", d.donor_phone ? ltr(d.donor_phone) : ""], ["Fund", "المد", fundName(d)]].forEach(([en, ar, text], i) => {
+    const y = 292 + i * 41;
     write(en + ":", 81, y, 22, { bold: true, color: blue, font: latin, align: "left", rtl: false, max: 305 });
     write(ar, 1119, y, 28, { bold: true, color: red, font: arabic, align: "right", rtl: true });
-    dashed(395, 905, y + 19);
+    dashed(395, 905, y + 17);
     value(text, 650, y - 1, i === 1 ? 36 : ur ? 30 : 28, 490, i === 1 ? green : ink);
   });
 
@@ -352,7 +352,8 @@ function donorButton(d) {
   const message = [
     practiceDirty() ? t("practiceTag") : null,
     "*" + (CONFIG.receiptName || SCHOOL[lang].name) + " — " + t("donationSlip") + "*", t("waHello"), "",
-    line(t("receiptNo"), ltr(String(d.receipt_no))), line(t("date"), day(d.received_on)), line(t("donor_name"), d.donor_name),
+    line(t("receiptNo"), ltr(String(d.receipt_no))), line(t("date"), day(d.received_on)), line(CONFIG.receipt ? t(d.fund === "masjid" ? "waBenefactorMasjid" : "waBenefactor") : t("donor_name"), d.donor_name),
+    CONFIG.receipt ? line(t("fund"), fundName(d)) : null,
     "*" + t("received") + ": PKR " + Number(d.amount).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "*",
     line(t("sumOf"), amountWords(d.amount, lang === "ur")), ...(CONFIG.receipt ? [] : [line(t("fund"), fundName(d)), line(t("purpose"), d.fund === "other" ? "" : d.purpose),
     line(t("payBy"), [t(d.method), d.account, d.ref_no && ltr(d.ref_no)].filter(Boolean).join(" — "))]),

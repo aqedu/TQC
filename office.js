@@ -226,7 +226,7 @@ function addBill(expenseId) {
 }
 
 const CATEGORIES = ["salary","rent","electricity","gas","water","stationery","repair","food","other"];
-const SOURCES = ["fees","donation","zakat","sadaqah","fitrah",...(CONFIG.simplePay ? ["madrasa"] : []),"other"];
+const SOURCES = ["fees","donation","zakat","sadaqah","fitrah",...(CONFIG.simplePay ? ["madrasa", "masjid"] : []),"other"];
 const fundLabel = f => f === "fees" ? t("fees") : t("fund_" + f);
 const total = list => Math.round(list.reduce((n, r) => n + Number(r.amount), 0) * 100) / 100;
 
