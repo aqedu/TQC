@@ -57,6 +57,46 @@ async function sharePdf(name, doc) {
   } catch (e) { toast(t("pdfError")); }
 }
 
+Object.assign(TEXT.ur, { keepTitle: "رسید: ڈاؤن لوڈ یا واٹس ایپ (اپنی مرضی سے)", getPdf: "PDF ڈاؤن لوڈ", getImage: "تصویر ڈاؤن لوڈ" });
+Object.assign(TEXT.en, { keepTitle: "Receipt: download or send, if you wish", getPdf: "Download PDF", getImage: "Download picture" });
+// draw() gives the pages: { pages: [canvas], landscape }.
+const docPages = doc => () => drawPages({ ...doc(), sample: guest });
+const fileName = (name, ext) => (CONFIG.code + " " + name).replace(/[\\/:*?"<>|#&']+/g, " ").trim().replace(/\s+/g, "-") + ext;
+const busyButton = (label, kind, glyph, work) => btn(t(label), kind, async e => {
+  const b = e.currentTarget; b.disabled = true;
+  try { toast(t("preparing")); await work(); } catch (err) { toast(t("pdfError")); } finally { b.disabled = false; }
+}, glyph);
+const imageButton = (name, draw) => busyButton("getImage", "outline", "download", async () => {
+  const { pages } = await draw();
+  for (const [i, canvas] of pages.entries()) {
+    const blob = await new Promise((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new Error("image")), "image/jpeg", 0.92));
+    const a = h("a", { href: URL.createObjectURL(blob), download: fileName(name + (pages.length > 1 ? " " + (i + 1) : ""), ".jpg") });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  toast(t("downloaded"));
+});
+const pdfOnlyButton = (name, draw) => busyButton("getPdf", "outline", "download", async () => saveBlob(toPdf(await draw()), name, false));
+const waPdfButton = (name, draw) => busyButton("mbWa", "outline", "chat", async () => {
+  const blob = toPdf(await draw()), file = new File([blob], fileName(name, ".pdf"), { type: "application/pdf" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  saveBlob(blob, name);
+});
+const keepCard = (name, draw) => card(t("keepTitle"), h("div", { className: "toolbar" }, pdfOnlyButton(name, draw), imageButton(name, draw), waPdfButton(name, draw)));
+// A designed receipt picture is centred on an A4 page so the PDF does not stretch it.
+function onA4(canvas) {
+  const landscape = canvas.width > canvas.height, ratio = 842 / 595, page = document.createElement("canvas");
+  page.width = landscape ? Math.max(canvas.width, Math.round(canvas.height * ratio)) : Math.max(canvas.width, Math.round(canvas.height / ratio));
+  page.height = Math.round(landscape ? page.width / ratio : page.width * ratio);
+  const c = page.getContext("2d");
+  c.fillStyle = "#fff"; c.fillRect(0, 0, page.width, page.height);
+  c.drawImage(canvas, (page.width - canvas.width) / 2, (page.height - canvas.height) / 2);
+  return { pages: [page], landscape };
+}
+
 async function reportsView(box) {
   if (role !== "head") return go("home");
   view.kind = view.kind || "weekly"; view.date = view.date || today(); view.fee = view.fee !== false; view.notes = !!view.notes;
@@ -252,8 +292,8 @@ async function expensesView(box) {
         // The expense is already saved: a photo that fails to upload can be added from the list.
         if (photo && await storeBill(data[0].id, photo)) await ask(t("billPhoto"), t("billFailed"), t("offOk"));
         await loadStaff();
-        await downloadPdf("voucher " + data[0].id, voucherDoc(data[0]));
-      }, back);
+        view.saved = data[0].id;
+      }, () => go("expenses", { month: view.month, saved: view.saved }));
     if (bills) box.querySelector("form .actions").before(billPicker(b => { photo = b; }));
     return requireForOther(box, ["category", "fund"], "note");
   }
@@ -295,6 +335,8 @@ async function expensesView(box) {
   const months = [...new Set([thisMonth(), ...all.map(e => e.spent_on.slice(0, 7)), ...payments.map(p => p.paid_on.slice(0, 7)), ...gifts.map(g => g.received_on.slice(0, 7))])].sort().reverse();
   box.append(h("div", { className: "toolbar" }, canMoney() ? btn(t("addExpense"), "primary", () => go("expenses", { add: true, edit: true }), "plus") : null,
     pdfButton("downloadPdf", "expenses " + (month || "all"), report)));
+  const fresh = all.find(e => e.id === view.saved);
+  if (fresh) box.append(keepCard("voucher " + fresh.id, docPages(() => voucherDoc(fresh))));
   box.append(h("div", { className: "filters" }, chooser(month, t("month"), [["", t("allTime")], ...months.map(m => [m, monthName(m)])], v => { view.month = v; draw(); })));
   box.append(card(t("summary") + " — " + periodName, line(t("incomeFees"), money(feesIn)), line(t("incomeDonations"), money(giftsIn)), line(t("totalSpent"), money(total(valid))),
     line(t("net"), money(feesIn + giftsIn - total(valid)), feesIn + giftsIn < total(valid))));
@@ -303,7 +345,7 @@ async function expensesView(box) {
     h("div", { className: "line" }, h("b", { textContent: t("cat_" + e.category) + (e.paid_to ? " — " + e.paid_to : ""), dir: "auto" }), h("b", { textContent: money(e.amount) })),
     h("small", { textContent: [day(e.spent_on), fundLabel(e.fund), e.account, e.note, nameOf(e.created_by)].filter(Boolean).join(" · ") }),
     e.cancelled ? h("p", { className: "error", textContent: t("stampCancelled") + ": " + e.cancel_reason }) : null,
-    h("div", { className: "toolbar" }, pdfButton("voucherPdf", "voucher " + e.id, () => voucherDoc(e)), billButton(e),
+    h("div", { className: "toolbar" }, pdfButton("voucherPdf", "voucher " + e.id, () => voucherDoc(e)), imageButton("voucher " + e.id, docPages(() => voucherDoc(e))), billButton(e),
       role === "head" && !guest && !e.cancelled ? btn(t("cancelExpense"), "danger", () => go("expenses", { cancel: e.id, month, edit: true })) : null)))
     : emptyState("fees", t("empty"))));
 }

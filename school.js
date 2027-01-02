@@ -181,10 +181,12 @@ async function invoiceView(box, x, students) {
   side.append(card(t("payments"), payments.length ? payments.map(p => h("div", { className: "line" },
     h("div", {}, h("b", { textContent: money(p.amount) }), h("small", { className: "block", textContent: [ltr(p.receipt_no), day(p.paid_on), t(p.method), p.account, nameOf(p.received_by)].filter(Boolean).join(" · ") })),
     h("span", { className: "rowBtns" }, pdfButton("receipt", "receipt " + p.receipt_no, () => receiptDoc(p, i, s, x)),
+      imageButton("receipt " + p.receipt_no, docPages(() => receiptDoc(p, i, s, x))),
       role === "head" && !guest ? btn(t("cancelRecord"), "outline", async () => { if (await remove("fee_payments", p.id)) draw(); }) : null)))
     : emptyState("fees", t("noPayments"))));
   const share = payShare(s);
   if (share) box.append(share);
+  if (lastPaid && lastPaid.pupil === s.id) box.append(keepCard(lastPaid.name, docPages(lastPaid.doc)));
   box.append(h("div", { className: "panels" }, info, side));
 }
 
@@ -608,7 +610,7 @@ function paidDoc(s, x, lines, date, method, account) {
   };
 }
 
-// Pays the oldest invoices first, saves all receipts together and downloads the stamped copy.
+// Pays the oldest invoices first and saves all receipts together.
 let lastPaid = null;
 async function payFees(s, x, invoices, { amount, paid_on, method, account }) {
   let left = Math.round(amount * 100);
@@ -638,7 +640,6 @@ async function payFees(s, x, invoices, { amount, paid_on, method, account }) {
   lastPaid = { name: "paid " + s.student_no + " " + paid_on, doc: full, pupil: s.id,
     lines: paying, cls: x.classes[s.class_id] || "", date: paid_on, method,
     amount: paying.reduce((n, l) => n + l.now, 0), due: lines.reduce((n, l) => n + l.due, 0) };
-  await downloadPdf(lastPaid.name, full());
   return {};
 }
 
@@ -675,7 +676,7 @@ async function collectView(box, x, students) {
     due.map(i => h("div", { className: "line" }, h("span", { textContent: feeTitle(i) + " — " + monthName(i.month) }), h("b", { textContent: money(balance(i)) }))),
     h("div", { className: "line" }, h("span", { textContent: t("balance") }), h("b", { textContent: money(total(due)) }))));
   if (view.done) { const share = payShare(s); if (share) box.append(share); }
-  if (lastPaid && view.done) box.append(h("div", { className: "toolbar" }, pdfButton("downloadAgain", lastPaid.name, lastPaid.doc, "primary")));
+  if (lastPaid && view.done) box.append(keepCard(lastPaid.name, docPages(lastPaid.doc)));
   if (!due.length) {
     const setup = await feeSetup(), fee = setup ? studentFee(setup, s, "tuition") : 0;
     const has = all.some(i => i.student_id === s.id && i.title === "" && i.month.slice(0, 7) === thisMonth());

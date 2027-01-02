@@ -279,7 +279,7 @@ function toPdf({ pages, landscape }) {
   return new Blob(parts, { type: "application/pdf" });
 }
 
-function saveBlob(blob, name) {
+function saveBlob(blob, name, offer = true) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = (CONFIG.code + " " + name.trim()).replace(/[\\/:*?"<>|#&']+/g, " ").replace(/\s+/g, "-") + ".pdf";
@@ -289,7 +289,7 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   toast(t("downloaded"));
   const file = new File([blob], a.download, { type: "application/pdf" });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) offerShare(file, true);
+  if (offer && navigator.canShare && navigator.canShare({ files: [file] })) offerShare(file, true);
 }
 
 async function downloadPdf(name, doc) {

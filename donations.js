@@ -328,6 +328,13 @@ const shareButton = d => !CONFIG.receipt || d.cancelled ? null : btn(t("shareRec
   } catch (err) { toast(t("pdfError")); }
   finally { b.disabled = false; }
 }, "download");
+// Furqan's receipt is a picture of its own; TQC's is a page. Both can be kept either way.
+function donationButtons(d) {
+  const name = "receipt " + d.receipt_no + " " + d.donor_name;
+  const page = async () => CONFIG.receipt ? onA4(await drawReceipt(d)) : { pages: [await drawReceipt(d)], landscape: true };
+  if (d.cancelled) return [receiptButton(d)];
+  return [pdfOnlyButton(name, page), imageButton(name, async () => ({ pages: [await drawReceipt(d)] })), CONFIG.receipt ? shareButton(d) : waPdfButton(name, page)];
+}
 const receiptButton = (d, label = "receiptPdf", kind = "outline") => btn(t(CONFIG.receipt ? "receiptImage" : label), kind, async e => {
   const b = e.currentTarget; b.disabled = true;
   try { await downloadReceipt(d); } finally { b.disabled = false; }
@@ -366,7 +373,6 @@ async function donationsView(box) {
         if (error) return /period_note/.test(error.message) ? { message: "periodSql" } : error;
         view.saved = data[0].id;
         await loadStaff();
-        await downloadReceipt(data[0]);
       }, () => go("donations", { saved: view.saved }));
     return requireForOther(box, ["fund"], "purpose");
   }
@@ -414,7 +420,7 @@ async function donationsView(box) {
     shown.length ? pdfButton("downloadPdf", "donations " + (month || "all"), report) : null));
   if (saved) box.append(card(t("receiptReady") + " " + ltr(String(saved.receipt_no)),
     waNumber(saved.donor_phone) ? null : h("p", { textContent: t("noDonorNumber") }),
-    h("div", { className: "toolbar" }, donorButton(saved), shareButton(saved), receiptButton(saved, "receiptPdf", "primary"))));
+    h("div", { className: "toolbar" }, donorButton(saved), ...donationButtons(saved))));
   box.append(h("div", { className: "filters" },
     chooser(month, t("month"), [["", t("allTime")], ...months.map(m => [m, monthName(m)])], v => { view.month = v; draw(); }),
     chooser(fund, t("fund"), [["", t("allFunds")], ...FUNDS.map(f => [f, t("fund_" + f)])], v => { view.fund = v; draw(); })));
@@ -425,7 +431,7 @@ async function donationsView(box) {
     h("small", { textContent: [t("receiptNo") + " " + d.receipt_no, day(d.received_on), fundName(d), [t(d.method), d.account, d.ref_no && ltr(d.ref_no)].filter(Boolean).join(" — "), nameOf(d.received_by)].join(" · ") }),
     d.cancelled ? h("p", { className: "error", textContent: t("stampCancelled") + ": " + d.cancel_reason }) : null,
     editsOf(d).map(e => h("small", { className: "error", textContent: [t("amountEdited") + ": " + t("amountBefore") + " " + money(e.old_amount) + "، " + t("amountAfter") + " " + money(e.new_amount), day(e.edited_at), nameOf(e.edited_by)].join(" · ") })),
-    h("div", { className: "toolbar" }, donorButton(d), shareButton(d), receiptButton(d),
+    h("div", { className: "toolbar" }, donorButton(d), ...donationButtons(d),
       role === "head" && !guest && !d.cancelled ? btn(t("editAmount"), "outline", () => go("donations", { amend: d.id, month, edit: true })) : null, role === "head" && !guest && !d.cancelled ? btn(t("cancelReceipt"), "danger", () => go("donations", { cancel: d.id, month, edit: true })) : null)))
     : emptyState("fees", t("empty"))));
 }
