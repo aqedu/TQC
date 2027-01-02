@@ -367,16 +367,18 @@ async function donationsView(box) {
   const back = () => go("donations", { month: view.month });
   if (view.add && canMoney()) {
     const simple = !!CONFIG.simplePay;
-    const fields = simple ? [["donor_name","text",true],["donor_phone","tel"],["no_phone","tick"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,payMethods().map(m => [m, t(m)])],["received_on","date",true]]
+    const fields = simple ? [["donor_name","text",true],["donor_phone","tel"],["no_phone","tick"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,payMethods().map(m => [m, t(m)])]]
       : [["donor_name","text",true],["donor_phone","tel"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,["cash","cheque","draft","bank","online"].map(m => [m, t(m)])],["account","text"],["ref_no","text"],["received_on","date",true],...(CONFIG.receipt ? [["period_note","text"]] : [])];
     formView(box, [["details", fields]],
-      simple ? { method: "cash", received_on: today() } : { fund: "donation", method: "cash", received_on: today() },
+      simple ? { method: "cash" } : { fund: "donation", method: "cash", received_on: today() },
       async values => {
         if (!(values.amount > 0)) return { message: "amount" };
         if (values.fund === "other" && !values.purpose) return { message: "otherNeeded" };
         if (simple && !values.no_phone && !values.donor_phone) return { message: "phoneNeeded" };
         if (simple && values.no_phone) values.donor_phone = "";
         delete values.no_phone;
+        // The short form has no date box: a receipt carries the day it is saved.
+        if (simple) values.received_on = today();
         if (simple && values.fund !== "other") values.purpose = "";
         if (!simple && values.method !== "cash" && !values.account) return { message: "accountNeeded" };
         if (!values.account) delete values.account;
