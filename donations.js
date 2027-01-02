@@ -1,5 +1,10 @@
 // Donations: numbered receipts, list and report. Head Admin and Accountant only.
-const FUNDS = ["zakat","sadaqah","donation","fitrah","other"];
+const FUNDS = ["zakat","sadaqah","donation","fitrah",...(CONFIG.simplePay ? ["madrasa"] : []),"other"];
+const payMethods = usual => CONFIG.simplePay ? ["cash", "jazzcash", "ubl"] : usual;
+Object.assign(TEXT.ur, { jazzcash: "جاز کیش", ubl: "یو بی ایل", fund_madrasa: "مدرسہ فنڈ", no_phone: "موبائل نمبر نہیں ہے", phoneNeeded: "موبائل نمبر لکھیں، یا «موبائل نمبر نہیں ہے» پر ٹک کریں", newSql: "پہلے ڈیٹابیس میں نئی SQL (update_6.2) چلائیں" });
+Object.assign(TEXT.en, { jazzcash: "JazzCash", ubl: "UBL", fund_madrasa: "Madrasa fund", no_phone: "No mobile number", phoneNeeded: "Enter the mobile number, or tick \"No mobile number\"", newSql: "First run the new SQL (update_6.2) in the database" });
+// Until update_6.2.sql has been run, the database refuses the new choices.
+const saveProblem = error => CONFIG.simplePay && /_(fund|method)_check/.test(error.message) ? { message: "newSql" } : error;
 const AYAH = "مَّثَلُ الَّذِينَ يُنفِقُونَ أَمْوَالَهُمْ فِي سَبِيلِ اللَّهِ كَمَثَلِ حَبَّةٍ أَنبَتَتْ سَبْعَ سَنَابِلَ فِي كُلِّ سُنبُلَةٍ مِّائَةُ حَبَّةٍ ۗ وَاللَّهُ يُضَاعِفُ لِمَن يَشَاءُ ۗ وَاللَّهُ وَاسِعٌ عَلِيمٌ";
 const AYAH_URDU = "جو لوگ اپنا مال خدا کی راہ میں خرچ کرتے ہیں ان (کے مال) کی مثال اس دانے کی سی ہے جس سے سات بالیں اگیں اور ہر ایک بال میں سو سو دانے ہوں اور خدا جس (کے مال) کو چاہتا ہے زیادہ کرتا ہے۔ وہ بڑی کشائش والا اور سب کچھ جاننے والا ہے۔";
 const SCHOOL = CONFIG.school;
@@ -361,20 +366,36 @@ async function donationsView(box) {
   const all = await rows("donations", "receipt_no", false);
   const back = () => go("donations", { month: view.month });
   if (view.add && canMoney()) {
-    formView(box, [["details", [["donor_name","text",true],["donor_phone","tel"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,["cash","cheque","draft","bank","online"].map(m => [m, t(m)])],["account","text"],["ref_no","text"],["received_on","date",true],...(CONFIG.receipt ? [["period_note","text"]] : [])]]],
-      { fund: "donation", method: "cash", received_on: today() },
+    const simple = !!CONFIG.simplePay;
+    const fields = simple ? [["donor_name","text",true],["donor_phone","tel"],["no_phone","tick"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,payMethods().map(m => [m, t(m)])],["received_on","date",true]]
+      : [["donor_name","text",true],["donor_phone","tel"],["amount","number",true],["fund","select",true,FUNDS.map(f => [f, t("fund_" + f)])],["purpose","text"],["method","select",true,["cash","cheque","draft","bank","online"].map(m => [m, t(m)])],["account","text"],["ref_no","text"],["received_on","date",true],...(CONFIG.receipt ? [["period_note","text"]] : [])];
+    formView(box, [["details", fields]],
+      simple ? { method: "cash", received_on: today() } : { fund: "donation", method: "cash", received_on: today() },
       async values => {
         if (!(values.amount > 0)) return { message: "amount" };
         if (values.fund === "other" && !values.purpose) return { message: "otherNeeded" };
-        if (values.method !== "cash" && !values.account) return { message: "accountNeeded" };
+        if (simple && !values.no_phone && !values.donor_phone) return { message: "phoneNeeded" };
+        if (simple && values.no_phone) values.donor_phone = "";
+        delete values.no_phone;
+        if (simple && values.fund !== "other") values.purpose = "";
+        if (!simple && values.method !== "cash" && !values.account) return { message: "accountNeeded" };
         if (!values.account) delete values.account;
         if (!values.period_note) delete values.period_note;
         const { data, error } = await client.from("donations").insert(values).select();
-        if (error) return /period_note/.test(error.message) ? { message: "periodSql" } : error;
+        if (error) return /period_note/.test(error.message) ? { message: "periodSql" } : saveProblem(error);
         view.saved = data[0].id;
         await loadStaff();
       }, () => go("donations", { saved: view.saved }));
-    return requireForOther(box, ["fund"], "purpose");
+    requireForOther(box, ["fund"], "purpose");
+    if (simple) {
+      const el = name => box.querySelector("[name=" + name + "]");
+      // The description box shows only for "Other"; ticking "no number" closes the number box.
+      const show = () => el("purpose").closest("label").style.display = el("fund").value === "other" ? "" : "none";
+      el("fund").addEventListener("change", show); show();
+      el("donor_phone").closest("label").querySelector("span").textContent += " *";
+      el("no_phone").addEventListener("change", () => { el("donor_phone").disabled = el("no_phone").checked; if (el("no_phone").checked) el("donor_phone").value = ""; });
+    }
+    return;
   }
   if (view.cancel && role === "head") {
     const d = all.find(r => r.id === view.cancel);

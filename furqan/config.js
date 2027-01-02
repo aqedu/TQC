@@ -5,6 +5,8 @@ const CONFIG = {
   code: "Darul Furqan", apk: "https://github.com/aqedu/TQC/releases/latest/download/DarulFurqan.apk",
   colors: { navy: "#0a1f55", brand: "#0c3487", accent: "#f6c65b" },
   // The madrasa's own donation receipt design (donations.js).
+  // Short receipt form: three ways to pay, a Madrasa fund, no account numbers (needs update_6.2.sql).
+  simplePay: true,
   receipt: {
     phone: "03024958001", bank: "U.B.L.  PK80UNIL0109000254576625", jazz: "JAZZ CASH  03024958001",
     ur: { name: "مدرسہ دارالفرقان و مدرسہ خدیجۃ الکبریٰ للبنین والبنات", address: "آبادی خالق آباد جسوکے شیلر حجرہ شاہ مقیم ضلع اوکاڑہ", head: "حافظ عبدالرحمن اسحق", title: "(فاضل مدینہ یونیورسٹی، سعودی عرب)" },

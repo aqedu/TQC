@@ -151,7 +151,7 @@ async function salaryView(box) {
     bonus.oninput = deduction.oninput = advance.oninput = show; show();
     const pay = btn(t("paySalary"), "primary", async () => {
       if (!(net() > 0) || [bonus, deduction, advance].some(x => Number(x.value) < 0)) return error.textContent = t("nothingToPay");
-      if (method !== "cash" && !account.value.trim()) return error.textContent = t("accountNeeded");
+      if (!CONFIG.simplePay && method !== "cash" && !account.value.trim()) return error.textContent = t("accountNeeded");
       if (fund === "other" && !note.value.trim()) return error.textContent = t("otherNeeded");
       if (!await ask(t("paySalary"), nameFor(email) + " — " + money(net()) + ". " + t("payConfirm"), t("paySalary"))) return;
       pay.disabled = true;
@@ -167,9 +167,9 @@ async function salaryView(box) {
       counts ? h("div", { className: "line" }, h("span", { textContent: t("attendanceMonth") }), h("b", { textContent: ltr(counts.join(" / ")) })) : null,
       h("div", { className: "fields" }, field(t("bonus"), bonus), field(t("deduction"), deduction), field(t("advance"), advance), field(t("salaryNote"), note)),
       h("p", {}, h("small", { textContent: t("advanceHint") })),
-      h("div", { className: "filters stack" }, chooser(method, t("method"), ["cash", "cheque", "bank", "online"].map(m => [m, t(m)]), v => { method = v; }),
+      h("div", { className: "filters stack" }, chooser(method, t("method"), payMethods(["cash", "cheque", "bank", "online"]).map(m => [m, t(m)]), v => { method = v; }),
         chooser(fund, t("fund"), SOURCES.map(f => [f, fundLabel(f)]), v => { fund = v; })),
-      h("div", { className: "fields" }, field(t("account"), account)),
+      h("div", { className: "fields" }, CONFIG.simplePay ? null : field(t("account"), account)),
       h("div", { className: "line" }, h("span", { textContent: t("netPay") }), total), error,
       h("div", { className: "actions" }, pay, btn(t("cancel"), "outline", () => go("salary", { month })))));
   }

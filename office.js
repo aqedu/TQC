@@ -226,7 +226,7 @@ function addBill(expenseId) {
 }
 
 const CATEGORIES = ["salary","rent","electricity","gas","water","stationery","repair","food","other"];
-const SOURCES = ["fees","donation","zakat","sadaqah","fitrah","other"];
+const SOURCES = ["fees","donation","zakat","sadaqah","fitrah",...(CONFIG.simplePay ? ["madrasa"] : []),"other"];
 const fundLabel = f => f === "fees" ? t("fees") : t("fund_" + f);
 const total = list => Math.round(list.reduce((n, r) => n + Number(r.amount), 0) * 100) / 100;
 
@@ -279,16 +279,16 @@ async function expensesView(box) {
   if (view.add && canMoney()) {
     const bills = await billRows();
     let photo = null;
-    formView(box, [["details", [["amount","number",true],["category","select",true,CATEGORIES.map(c => [c, t("cat_" + c)])],["fund","select",true,SOURCES.map(f => [f, fundLabel(f)])],["paid_to","text",true],["note","text"],["method","select",true,["cash","cheque","bank","online"].map(m => [m, t(m)])],["account","text"],["spent_on","date",true]]]],
+    formView(box, [["details", [["amount","number",true],["category","select",true,CATEGORIES.map(c => [c, t("cat_" + c)])],["fund","select",true,SOURCES.map(f => [f, fundLabel(f)])],["paid_to","text",true],["note","text"],["method","select",true,payMethods(["cash","cheque","bank","online"]).map(m => [m, t(m)])],...(CONFIG.simplePay ? [] : [["account","text"]]),["spent_on","date",true]]]],
       { fund: "fees", method: "cash", spent_on: today() },
       async values => {
         if (!(values.amount > 0)) return { message: "amount" };
         if (!values.paid_to) return { message: "paidToNeeded" };
         if ((values.category === "other" || values.fund === "other") && !values.note) return { message: "otherNeeded" };
-        if (values.method !== "cash" && !values.account) return { message: "accountNeeded" };
+        if (!CONFIG.simplePay && values.method !== "cash" && !values.account) return { message: "accountNeeded" };
         if (!values.account) delete values.account;
         const { data, error } = await client.from("expenses").insert(values).select();
-        if (error) return error;
+        if (error) return saveProblem(error);
         // The expense is already saved: a photo that fails to upload can be added from the list.
         if (photo && await storeBill(data[0].id, photo)) await ask(t("billPhoto"), t("billFailed"), t("offOk"));
         await loadStaff();

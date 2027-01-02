@@ -168,11 +168,11 @@ async function invoiceView(box, x, students) {
   const side = h("div");
   if (balance(i) > 0 && canMoney()) {
     const form = h("div");
-    formView(form, [["details", [["amount", "number", true], ["paid_on", "date", true], ["method", "select", true, ["cash", "bank", "online"].map(m => [m, t(m)])], ["account", "text"]]]],
+    formView(form, [["details", [["amount", "number", true], ["paid_on", "date", true], ["method", "select", true, payMethods(["cash", "bank", "online"]).map(m => [m, t(m)])], ...(CONFIG.simplePay ? [] : [["account", "text"]])]]],
       { amount: balance(i), paid_on: today(), method: "cash" },
       async values => {
         if (!(values.amount > 0) || values.amount > balance(i)) return { message: "balance" };
-        if (values.method !== "cash" && !values.account) return { message: "accountNeeded" };
+        if (!CONFIG.simplePay && values.method !== "cash" && !values.account) return { message: "accountNeeded" };
         const result = await payFees(s, x, [i], values);
         return result.error;
       }, () => draw());
@@ -622,7 +622,7 @@ async function payFees(s, x, invoices, { amount, paid_on, method, account }) {
   }
   const paying = lines.filter(l => l.now > 0);
   const { data, error } = await client.from("fee_payments").insert(paying.map(l => ({ invoice_id: l.invoice.id, amount: l.now, paid_on, method, ...(account ? { account } : {}) }))).select();
-  if (error) return { error };
+  if (error) return { error: saveProblem(error) };
   for (const l of paying) l.receipt = (data.find(p => p.invoice_id === l.invoice.id) || {}).receipt_no || "";
   const doc = () => paidDoc(s, x, paying.map(l => ({ ...l })), paid_on, method, account);
   // Months this payment did not reach are still owed, so they are part of the balance.
@@ -687,11 +687,11 @@ async function collectView(box, x, students) {
     return;
   }
   const form = h("div");
-  formView(form, [["details", [["amount", "number", true], ["paid_on", "date", true], ["method", "select", true, ["cash", "bank", "online"].map(m => [m, t(m)])], ["account", "text"]]]],
+  formView(form, [["details", [["amount", "number", true], ["paid_on", "date", true], ["method", "select", true, payMethods(["cash", "bank", "online"]).map(m => [m, t(m)])], ...(CONFIG.simplePay ? [] : [["account", "text"]])]]],
     { amount: total(due), paid_on: today(), method: "cash" },
     async values => {
       if (!(values.amount > 0) || values.amount > total(due)) return { message: "balance" };
-      if (values.method !== "cash" && !values.account) return { message: "accountNeeded" };
+      if (!CONFIG.simplePay && values.method !== "cash" && !values.account) return { message: "accountNeeded" };
       return (await payFees(s, x, due, values)).error;
     }, () => go("fees", { collect: true, cls: view.cls, month: view.month, pupil: view.pupil, done: true }));
   form.querySelector(".actions .outline").onclick = () => go("fees", { collect: true, cls: view.cls, month: view.month });
