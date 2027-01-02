@@ -276,20 +276,54 @@ function toPdf({ pages, landscape }) {
   add("xref\n0 " + count + "\n0000000000 65535 f \n");
   for (let n = 1; n < count; n++) add(String(offsets[n]).padStart(10, "0") + " 00000 n \n");
   add("trailer\n<< /Size " + count + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
-  return new Blob(parts, { type: "application/pdf" });
+  const blob = new Blob(parts, { type: "application/pdf" });
+  blob.pages = pages;   // kept so the PDF can be looked at before it is downloaded
+  return blob;
 }
 
-function saveBlob(blob, name, offer = true) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = (CONFIG.code + " " + name.trim()).replace(/[\\/:*?"<>|#&']+/g, " ").replace(/\s+/g, "-") + ".pdf";
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  toast(t("downloaded"));
-  const file = new File([blob], a.download, { type: "application/pdf" });
-  if (offer && navigator.canShare && navigator.canShare({ files: [file] })) offerShare(file, true);
+Object.assign(TEXT.ur, { pvTitle: "ڈاؤن لوڈ سے پہلے دیکھ لیں", pvZoom: "بڑا دیکھنے کے لیے صفحے پر ٹچ کریں", pvPdf: "PDF ڈاؤن لوڈ کریں", pvImage: "تصویر ڈاؤن لوڈ کریں", pvWa: "واٹس ایپ پر بھیجیں", pvClose: "بند کریں" });
+Object.assign(TEXT.en, { pvTitle: "Check before downloading", pvZoom: "Tap the page to see it larger", pvPdf: "Download PDF", pvImage: "Download picture", pvWa: "Send on WhatsApp", pvClose: "Close" });
+// Nothing reaches the phone until the person has seen it and pressed Download.
+function showPreview(pages, label, save, files) {
+  const sheets = h("div", { className: "pvPages" }, pages.map(canvas => {
+    const img = h("img", { src: canvas.toDataURL("image/jpeg", 0.9), alt: "" });
+    img.onclick = () => img.classList.toggle("big");
+    return img;
+  }));
+  const d = h("dialog", { className: "preview" }, h("h3", { textContent: t("pvTitle") + (pages.length > 1 ? " (" + pages.length + ")" : "") }),
+    h("small", { textContent: t("pvZoom") }), sheets,
+    h("div", { className: "pvActions" },
+      btn(t(label), "primary", () => { save(); d.close(); }, "download"),
+      btn(t("pvWa"), "outline", async () => {
+        if (navigator.canShare && navigator.canShare({ files })) {
+          try { await navigator.share({ files }); d.close(); return; }
+          catch (e) { if (e.name === "AbortError") return; }
+        }
+        save(); toast(t("mbShareFail")); d.close();
+      }, "chat"),
+      btn(t("pvClose"), "outline", () => d.close())));
+  d.onclose = () => d.remove();
+  document.body.append(d);
+  d.showModal();
+  sheets.scrollTop = 0;
+}
+
+function saveBlob(blob, name) {
+  const fileName = (CONFIG.code + " " + name.trim()).replace(/[\\/:*?"<>|#&']+/g, " ").replace(/\s+/g, "-") + ".pdf";
+  const write = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast(t("downloaded"));
+  };
+  const file = new File([blob], fileName, { type: "application/pdf" });
+  if (blob.pages) return showPreview(blob.pages, "pvPdf", write, [file]);
+  write();   // a ready-made PDF file has no pages to show
+  if (navigator.canShare && navigator.canShare({ files: [file] })) offerShare(file, true);
 }
 
 async function downloadPdf(name, doc) {

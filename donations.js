@@ -316,7 +316,7 @@ function saveImage(blob, d) {
 
 async function downloadReceipt(d) {
   toast(t("preparing"));
-  if (CONFIG.receipt) return saveImage(await receiptImage(d), d);
+  if (CONFIG.receipt) return previewImages("receipt " + d.receipt_no + " " + d.donor_name, [await drawReceipt(d)]);
   saveBlob(toPdf({ pages: [await drawReceipt(d)], landscape: true }), "receipt " + d.receipt_no + " " + d.donor_name);
 }
 // The picture, through the phone's share sheet (a web app cannot put a file straight into a number's chat).

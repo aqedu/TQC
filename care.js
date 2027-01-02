@@ -204,9 +204,9 @@ function backupCard() {
     h("div", { className: "toolbar" }, btn(t("mbGet"), "outline", async e => {
       const b = e.currentTarget, month = today().slice(0, 7); b.disabled = true; toast(t("preparing"));
       try {
-        const pdf = new File([toPdf(await drawPages({ ...monthDoc(await readAll(), month), sample: guest }))], monthReportName(month) + ".pdf", { type: "application/pdf" });
-        saveFile(pdf, pdf.name); toast(t("downloaded"));
-        if (navigator.canShare && navigator.canShare({ files: [pdf] })) offerShare(pdf, true);
+        const drawn = toPdf(await drawPages({ ...monthDoc(await readAll(), month), sample: guest }));
+        const pdf = new File([drawn], monthReportName(month) + ".pdf", { type: "application/pdf" });
+        showPreview(drawn.pages, "pvPdf", () => { saveFile(pdf, pdf.name); toast(t("downloaded")); }, [pdf]);
       }
       catch (err) { toast(t("pdfError")); }
       finally { b.disabled = false; }

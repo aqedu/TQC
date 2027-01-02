@@ -358,3 +358,11 @@ html button.inHandEye,html[lang] button.inHandEye,html.cream button.inHandEye{di
 #splash .sp-dots img:nth-child(1){object-position:0}#splash .sp-dots img:nth-child(3){object-position:100%}#splash .sp-dots img:nth-child(2){animation-delay:.2s}#splash .sp-dots img:nth-child(3){animation-delay:.4s}
 @keyframes splashfill{to{clip-path:inset(0 0 0 0 round 9px)}}
 @keyframes splashdot{0%,100%{opacity:.2}50%{opacity:1}}
+
+/* Looking at a PDF or picture before it is downloaded. */
+dialog.preview{width:94%;max-width:640px;max-height:96%;text-align:center}
+.pvPages{direction:ltr;overflow:auto;max-height:52vh;margin:8px 0;background:#0001;border-radius:8px;padding:6px}
+.pvPages img{display:block;width:100%;height:auto;margin:0 auto 6px;border:1px solid #bbb}
+.pvPages img.big{width:260%;max-width:none;margin:0 0 6px}
+.pvActions{display:flex;flex-direction:column;gap:8px}
+.pvActions button{justify-content:center}

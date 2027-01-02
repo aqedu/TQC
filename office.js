@@ -66,17 +66,23 @@ const busyButton = (label, kind, glyph, work) => btn(t(label), kind, async e => 
   const b = e.currentTarget; b.disabled = true;
   try { toast(t("preparing")); await work(); } catch (err) { toast(t("pdfError")); } finally { b.disabled = false; }
 }, glyph);
-const imageButton = (name, draw) => busyButton("getImage", "outline", "download", async () => {
-  const { pages } = await draw();
-  for (const [i, canvas] of pages.entries()) {
+// Pictures are looked at first too.
+async function previewImages(name, pages) {
+  const files = await Promise.all(pages.map(async (canvas, i) => {
     const blob = await new Promise((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new Error("image")), "image/jpeg", 0.92));
-    const a = h("a", { href: URL.createObjectURL(blob), download: fileName(name + (pages.length > 1 ? " " + (i + 1) : ""), ".jpg") });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  }
-  toast(t("downloaded"));
-});
-const pdfOnlyButton = (name, draw) => busyButton("getPdf", "outline", "download", async () => saveBlob(toPdf(await draw()), name, false));
+    return new File([blob], fileName(name + (pages.length > 1 ? " " + (i + 1) : ""), ".jpg"), { type: "image/jpeg" });
+  }));
+  showPreview(pages, "pvImage", () => {
+    for (const file of files) {
+      const a = h("a", { href: URL.createObjectURL(file), download: file.name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    toast(t("downloaded"));
+  }, files);
+}
+const imageButton = (name, draw) => busyButton("getImage", "outline", "download", async () => previewImages(name, (await draw()).pages));
+const pdfOnlyButton = (name, draw) => busyButton("getPdf", "outline", "download", async () => saveBlob(toPdf(await draw()), name));
 const waPdfButton = (name, draw) => busyButton("mbWa", "outline", "chat", async () => {
   const blob = toPdf(await draw()), file = new File([blob], fileName(name, ".pdf"), { type: "application/pdf" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {

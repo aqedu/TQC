@@ -40,8 +40,7 @@ async function shahadahPage(d) {
 async function shahadahForm(box, r, x) {
   const tests = await rows("test_marks", "date", false, { eq: { student_id: r.id } }).catch(() => []);
   const sum = key => tests.reduce((n, m) => n + Number(m[key]), 0);
-  let made = false;
-  const back = () => { go("students", { id: r.id }); if (made) toast(t("downloaded")); };
+  const back = () => go("students", { id: r.id });
   box.append(card(t("shahadah") + " — " + r.name, h("p", { textContent: t("shahadahHint") })));
   formView(box, [["details", [["name", "text", true], ["father_name", "text", true], ["gender", "select", true, [["m", t("boy")], ["f", t("girl")]]],
     ["birth_year", "number", true], ["course_name", "select", true, [...SHAHADAH_COURSES.map(value => [value, value]), ["other", t("otherCourse")]]], ["course_other", "text"], ["end_year", "number", true], ["obtained", "number", true], ["total", "number", true], ["grade", "text"], ["issue_date", "date", true]]]],
@@ -53,7 +52,6 @@ async function shahadahForm(box, r, x) {
       const grade = d.grade || arabicGrade(d.obtained / d.total * 100);
       if (!grade) return { message: "failGrade" };
       saveBlob(toPdf({ pages: [await shahadahPage({ ...d, grade })], landscape: true }), "shahadah " + r.student_no);
-      made = true;
     }, back);
   // The box for a course of one's own appears only after choosing "Other".
   const course = box.querySelector("select[name=course_name]"), other = box.querySelector("input[name=course_other]");
