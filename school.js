@@ -126,10 +126,10 @@ function invoiceDoc(i, s, x, payments) {
       { type: "pairs", items: [[t("student"), s.name], [t("student_no"), ltr(s.student_no)], [t("father_name"), s.father_name], [t("class_id"), x.classes[s.class_id]],
         [t("issued"), day(i.created_at)], [t("due_date"), i.due_date ? day(i.due_date) : ""], [t("status"), t(feeState(i))]] },
       { type: "table", columns: [[t("description"), 3], [t("amount"), 1]], rows: [[feeTitle(i) + " — " + monthName(i.month), money(i.amount)]] },
-      ...(payments.length ? [{ type: "table", title: t("payments"), columns: [[t("receipt_no"), 2], [t("paid_on"), 2], [t("method"), 2], ...(CONFIG.challan ? [[t("receivedBy"), 2.4]] : []), [t("amount"), 2]],
-        rows: payments.map(p => [ltr(p.receipt_no), day(p.paid_on), t(p.method), ...(CONFIG.challan ? [nameOf(p.received_by)] : []), money(p.amount)]) }] : []),
+      ...(payments.length ? [{ type: "table", title: t("payments"), columns: [[t("receipt_no"), 2], [t("paid_on"), 2], [t("method"), 2], ...(CONFIG.challan && !CONFIG.plainSlip ? [[t("receivedBy"), 2.4]] : []), [t("amount"), 2]],
+        rows: payments.map(p => [ltr(p.receipt_no), day(p.paid_on), t(p.method), ...(CONFIG.challan && !CONFIG.plainSlip ? [nameOf(p.received_by)] : []), money(p.amount)]) }] : []),
       { type: "totals", items: [[t("amount"), money(i.amount)], [t("paid"), money(i.paid)], [t("balance"), money(balance(i))]] },
-      { type: "sign", labels: [t("receivedBy"), t("head")] }
+      ...(CONFIG.plainSlip ? [] : [{ type: "sign", labels: [t("receivedBy"), t("head")] }])
     ]
   };
 }
@@ -139,9 +139,9 @@ function receiptDoc(p, i, s, x) {
     stamp: stampFor(0, 1),
     blocks: [
       { type: "pairs", items: [[t("student"), s.name], [t("student_no"), ltr(s.student_no)], [t("father_name"), s.father_name], [t("class_id"), x.classes[s.class_id]],
-        [t("invoice"), ltr(i.invoice_no)], [t("description"), feeTitle(i) + " — " + monthName(i.month)], [t("method"), t(p.method)], ...(p.account ? [[t("accountShort"), p.account]] : []), [t("receivedBy"), nameOf(p.received_by)]] },
+        [t("invoice"), ltr(i.invoice_no)], [t("description"), feeTitle(i) + " — " + monthName(i.month)], [t("method"), t(p.method)], ...(p.account ? [[t("accountShort"), p.account]] : []), ...(CONFIG.plainSlip ? [] : [[t("receivedBy"), nameOf(p.received_by)]])] },
       { type: "totals", items: [[t("received"), money(p.amount)]] },
-      { type: "sign", labels: [t("receivedBy"), t("guardian")] }
+      ...(CONFIG.plainSlip ? [] : [{ type: "sign", labels: [t("receivedBy"), t("guardian")] }])
     ]
   };
 }
@@ -599,11 +599,11 @@ function paidDoc(s, x, lines, date, method, account) {
   return {
     org: CONFIG.receiptName, title: t("paidInvoice"), subtitle: lines.map(l => ltr(l.receipt)).join("  "), stamp: stampFor(due, 1),
     blocks: [
-      { type: "pairs", items: [[t("student"), s.name], [t("father_name"), s.father_name], [t("student_no"), ltr(s.student_no)], [t("class_id"), x.classes[s.class_id]], [t("paid_on"), day(date)], [t("method"), t(method)], ...(account ? [[t("accountShort"), account]] : []), [t("receivedBy"), $("who").textContent]] },
+      { type: "pairs", items: [[t("student"), s.name], [t("father_name"), s.father_name], [t("student_no"), ltr(s.student_no)], [t("class_id"), x.classes[s.class_id]], [t("paid_on"), day(date)], [t("method"), t(method)], ...(account ? [[t("accountShort"), account]] : []), ...(CONFIG.plainSlip ? [] : [[t("receivedBy"), $("who").textContent]])] },
       { type: "table", columns: [[t("invoice"), 1.6], [t("description"), 2.6], [t("amount"), 1.4], [t("received"), 1.4], [t("balance"), 1.4]],
         rows: lines.map(l => [ltr(l.invoice.invoice_no), feeTitle(l.invoice) + " — " + monthName(l.invoice.month), money(l.invoice.amount), money(l.now), money(l.due)]) },
       { type: "totals", items: [[t("received"), money(sum(l => l.now))], [t("balance"), money(due)]] },
-      { type: "sign", labels: [t("receivedBy"), t("guardian")] }
+      ...(CONFIG.plainSlip ? [] : [{ type: "sign", labels: [t("receivedBy"), t("guardian")] }])
     ]
   };
 }
